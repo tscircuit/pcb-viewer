@@ -1,4 +1,5 @@
 import type { Primitive } from "../types"
+import { getBrepRingPoints } from "./get-brep-ring-points"
 
 export interface BoundingBox {
   minX: number
@@ -170,11 +171,9 @@ export const getPrimitiveBoundingBox = (
       return createBoxFromPoints(primitive.points)
     }
     case "polygon_with_arcs": {
-      const points = primitive.brep_shape.outer_ring.vertices.map((vertex) => ({
-        x: vertex.x,
-        y: vertex.y,
-      }))
-      return createBoxFromPoints(points)
+      return createBoxFromPoints(
+        getBrepRingPoints(primitive.brep_shape.outer_ring.vertices),
+      )
     }
     case "text": {
       const size = primitive.size ?? 0
