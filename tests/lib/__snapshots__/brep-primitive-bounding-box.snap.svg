@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="320" viewBox="-14 -14 28 28">
+  <title>After fix: bulge arc extrema included in polygon_with_arcs primitive bounding box</title>
+  <rect x="-14" y="-14" width="28" height="28" fill="#1a1a1a"/>
+  <path d="M -10 0 A 10 10 0 0 0 10 0 A 10 10 0 0 0 -10 0 Z" fill="#e5534b" fill-opacity="0.75"/>
+  <rect x="-10" y="-10" width="20" height="20" fill="none" stroke="#00e5ff" stroke-width="0.35" stroke-dasharray="0.8 0.5"/>
+  <circle cx="0" cy="8" r="0.6" fill="#00e676"/>
+</svg>
