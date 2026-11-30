@@ -14,19 +14,33 @@ export function applyEditEvents({
 
   let editedCircuitJson = structuredClone(circuitJson)
 
-  for (const editEvent of editEvents) {
+  for (const [eventIndex, editEvent] of editEvents.entries()) {
     if (editEvent.edit_event_type === "edit_pcb_component_location") {
+      let isSupersededLocationEdit = false
+      for (const laterEvent of editEvents.slice(eventIndex + 1)) {
+        if (laterEvent.edit_event_type === "edit_pcb_trace_hint") break
+        if (
+          laterEvent.edit_event_type === "edit_pcb_component_location" &&
+          laterEvent.pcb_component_id === editEvent.pcb_component_id
+        ) {
+          isSupersededLocationEdit = true
+          break
+        }
+      }
+      if (isSupersededLocationEdit) continue
+
       const pcbComponent = su(editedCircuitJson).pcb_component.get(
         editEvent.pcb_component_id,
       )
+      const currentCenter = pcbComponent?.center ?? editEvent.original_center
       const isAlreadyAtEditedCenter =
-        pcbComponent?.center.x === editEvent.new_center.x &&
-        pcbComponent.center.y === editEvent.new_center.y
+        currentCenter.x === editEvent.new_center.x &&
+        currentCenter.y === editEvent.new_center.y
       if (isAlreadyAtEditedCenter) continue
 
       const pcbToEditedPcbTransform = translate(
-        editEvent.new_center.x - editEvent.original_center.x,
-        editEvent.new_center.y - editEvent.original_center.y,
+        editEvent.new_center.x - currentCenter.x,
+        editEvent.new_center.y - currentCenter.y,
       )
       editedCircuitJson = editedCircuitJson.map((element) =>
         "pcb_component_id" in element &&
