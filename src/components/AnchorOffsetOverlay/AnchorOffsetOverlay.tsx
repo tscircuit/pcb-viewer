@@ -127,7 +127,7 @@ export const AnchorOffsetOverlay = ({
                 strokeDasharray={VISUAL_CONFIG.LINE_DASH_PATTERN}
               />
 
-              {target.type === "component" || target.type === "board" ? (
+              {target.type === "component" ? (
                 <circle
                   cx={targetScreen.x}
                   cy={targetScreen.y}
