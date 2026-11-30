@@ -11,12 +11,15 @@ import {
   AnchorOffsetOverlay,
   type AnchorOffsetTarget,
 } from "./AnchorOffsetOverlay"
-import { isPcbBoard, isPcbComponent, isPcbGroup } from "./common/guards"
-
-type Point = {
-  x: number
-  y: number
-}
+import {
+  collectAncestorGroupIds,
+  getElementAnchorPosition,
+  getHoveredComponentIds,
+  getPositionedBoardId,
+  isPcbBoard,
+  isPcbComponent,
+  isPcbGroup,
+} from "./common/guards"
 
 interface Props {
   elements: AnyCircuitElement[]
@@ -37,17 +40,7 @@ export const BoardAnchorOffsetOverlay = ({
     (state) => state.is_showing_group_anchor_offsets,
   )
 
-  const hoveredComponentIds = highlightedPrimitives
-    .map((primitive) => {
-      if (isPcbComponent(primitive._parent_pcb_component)) {
-        return primitive._parent_pcb_component.pcb_component_id
-      }
-      if (isPcbComponent(primitive._element)) {
-        return primitive._element.pcb_component_id
-      }
-      return null
-    })
-    .filter((id): id is string => Boolean(id))
+  const hoveredComponentIds = getHoveredComponentIds(highlightedPrimitives)
 
   if (!isShowingAnchorOffsets && hoveredComponentIds.length === 0) {
     return null
@@ -59,19 +52,42 @@ export const BoardAnchorOffsetOverlay = ({
   )
   const groups = elements.filter((el): el is PcbGroup => isPcbGroup(el))
 
-  // Track hovered groups by checking if any components in the group are hovered
   const hoveredGroupIds = new Set<string>()
-  hoveredComponentIds.forEach((componentId) => {
+  for (const componentId of hoveredComponentIds) {
     const component = components.find((c) => c.pcb_component_id === componentId)
-    if (component?.pcb_group_id) {
-      hoveredGroupIds.add(component.pcb_group_id)
-    }
-  })
+    if (!component) continue
 
-  // Component-to-board targets
+    if (
+      component.position_mode === "relative_to_group_anchor" &&
+      component.positioned_relative_to_pcb_group_id
+    ) {
+      collectAncestorGroupIds({
+        startGroupId: component.positioned_relative_to_pcb_group_id,
+        groups,
+        collected: hoveredGroupIds,
+      })
+    }
+
+    if (component.pcb_group_id) {
+      collectAncestorGroupIds({
+        startGroupId: component.pcb_group_id,
+        groups,
+        collected: hoveredGroupIds,
+      })
+    }
+  }
+
   const componentTargets = components
     .map((component) => {
-      const boardId = component.positioned_relative_to_pcb_board_id
+      const boardId =
+        component.positioned_relative_to_pcb_board_id ??
+        (!component.pcb_group_id &&
+        !component.positioned_relative_to_pcb_group_id &&
+        component.position_mode !== "packed" &&
+        component.position_mode !== "none" &&
+        component.position_mode !== "relative_to_another_component"
+          ? getPositionedBoardId(component)
+          : undefined)
       if (!boardId) return null
 
       const board = boards.find((b) => b.pcb_board_id === boardId)
@@ -87,11 +103,16 @@ export const BoardAnchorOffsetOverlay = ({
       } => Boolean(target),
     )
 
-  // Group-to-board targets
   const groupTargets = groups
     .map((group) => {
-      const boardId = group.positioned_relative_to_pcb_board_id
-      if (!boardId || !group.center) return null
+      const boardId =
+        group.positioned_relative_to_pcb_board_id ??
+        (!group.positioned_relative_to_pcb_group_id &&
+        group.position_mode !== "packed" &&
+        group.position_mode !== "none"
+          ? getPositionedBoardId(group)
+          : undefined)
+      if (!boardId || !getElementAnchorPosition(group)) return null
 
       const board = boards.find((b) => b.pcb_board_id === boardId)
       return board ? { group, board, type: "group" as const } : null
@@ -113,38 +134,39 @@ export const BoardAnchorOffsetOverlay = ({
         shouldShowAllTargets ||
         hoveredComponentIds.includes(target.component.pcb_component_id)
       )
-    } else {
-      // For group targets, show if the group is hovered
-      return (
-        shouldShowAllTargets || hoveredGroupIds.has(target.group.pcb_group_id)
-      )
     }
+    return (
+      shouldShowAllTargets || hoveredGroupIds.has(target.group.pcb_group_id)
+    )
   })
 
   if (targetEntries.length === 0) return null
 
   const sharedTargets: AnchorOffsetTarget[] = targetEntries
     .map((target): AnchorOffsetTarget | null => {
+      const anchor = getElementAnchorPosition(target.board)
+      if (!anchor) return null
+
       if (target.type === "component") {
+        if (!target.component.center) return null
         return {
           id: `${target.board.pcb_board_id}-${target.component.pcb_component_id}-${target.type}`,
-          anchor: target.board.center,
+          anchor,
           anchor_id: target.board.pcb_board_id,
-          target: target.component.center as Point,
+          target: target.component.center,
           type: "component",
           display_offset_x: target.component.display_offset_x,
           display_offset_y: target.component.display_offset_y,
         }
       }
-      // group
+
+      const groupAnchor = getElementAnchorPosition(target.group)
+      if (!groupAnchor) return null
       return {
         id: `${target.board.pcb_board_id}-${target.group.pcb_group_id}-${target.type}`,
-        anchor: target.board.center,
+        anchor,
         anchor_id: target.board.pcb_board_id,
-        target: {
-          x: target.group.anchor_position?.x ?? target.group.center.x,
-          y: target.group.anchor_position?.y ?? target.group.center.y,
-        },
+        target: groupAnchor,
         type: "group",
         display_offset_x: target.group.display_offset_x,
         display_offset_y: target.group.display_offset_y,
