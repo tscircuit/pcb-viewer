@@ -1,5 +1,6 @@
 import type { AnyCircuitElement } from "circuit-json"
 import type { RenderOptions } from "@tscircuit/circuit-json-webgpu"
+import { normalizePcbPanelElements } from "lib/normalize-pcb-panel-elements"
 import type { GridConfig, Primitive } from "lib/types"
 import { createWebGpuWorker } from "lib/webgpu/create-worker"
 import type { WebGpuRequest, WebGpuResponse } from "lib/webgpu/protocol"
@@ -22,7 +23,17 @@ type Props = {
 
 /** Retains a GPU canvas in a worker; the UI thread sends scene/camera changes only. */
 export function WebGpuElementsRenderer(props: Props) {
-  const { elements, primitives, transform, width = 500, height = 500 } = props
+  const {
+    elements: rawElements,
+    primitives,
+    transform,
+    width = 500,
+    height = 500,
+  } = props
+  const elements = useMemo(
+    () => normalizePcbPanelElements(rawElements),
+    [rawElements],
+  )
   const holder = useRef<HTMLDivElement>(null)
   const workerRef = useRef<Worker | undefined>(undefined)
   const onRenderCompleteRef = useRef(props.onRenderComplete)
