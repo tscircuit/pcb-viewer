@@ -10,6 +10,7 @@ import {
 } from "lib/util/get-primitive-bounding-box"
 import type { BoundingBox } from "lib/util/get-primitive-bounding-box"
 import { useDiagonalLabel } from "hooks/useDiagonalLabel"
+import { calculateDiagonalLabel } from "lib/util/calculate-diagonal-label"
 import { getPrimitiveSnapPoints } from "lib/util/get-primitive-snap-points"
 import { useGlobalStore } from "../global-store"
 import { getScreenSnappingPoints } from "lib/get-screen-snapping-points"
@@ -33,6 +34,224 @@ export interface BoundsSelection {
   minY: number
   maxX: number
   maxY: number
+}
+
+export interface StickyDimension {
+  id: string
+  start: { x: number; y: number }
+  end: { x: number; y: number }
+}
+
+let nextStickyDimensionSeq = 1
+
+export const pinStickyDimension = (
+  dimensions: StickyDimension[],
+  start: { x: number; y: number },
+  end: { x: number; y: number },
+): StickyDimension[] => {
+  if (Math.hypot(end.x - start.x, end.y - start.y) === 0) {
+    return dimensions
+  }
+  return [
+    ...dimensions,
+    {
+      id: `sticky-dim-${nextStickyDimensionSeq++}`,
+      start: { x: start.x, y: start.y },
+      end: { x: end.x, y: end.y },
+    },
+  ]
+}
+
+export const removeStickyDimension = (
+  dimensions: StickyDimension[],
+  id: string,
+): StickyDimension[] => dimensions.filter((dimension) => dimension.id !== id)
+
+export const StickyDimensionArrow = ({
+  dimension,
+  transform,
+  containerWidth,
+  containerHeight,
+  onRemove,
+}: {
+  dimension: StickyDimension
+  transform: Matrix
+  containerWidth: number
+  containerHeight: number
+  onRemove: (id: string) => void
+}) => {
+  const screenStart = applyToPoint(transform, dimension.start)
+  const screenEnd = applyToPoint(transform, dimension.end)
+  const left = Math.min(screenStart.x, screenEnd.x)
+  const right = Math.max(screenStart.x, screenEnd.x)
+  const top = Math.min(screenStart.y, screenEnd.y)
+  const bottom = Math.max(screenStart.y, screenEnd.y)
+  const flipX = screenStart.x > screenEnd.x
+  const flipY = screenStart.y > screenEnd.y
+  const width = right - left
+  const height = bottom - top
+  const markerId = `sticky-head-${dimension.id}`
+  const diagonalLabel = calculateDiagonalLabel({
+    dimensionStart: dimension.start,
+    dimensionEnd: dimension.end,
+    screenDimensionStart: screenStart,
+    screenDimensionEnd: screenEnd,
+    flipX,
+    flipY,
+  })
+
+  return (
+    <>
+      {diagonalLabel.show && (
+        <div
+          style={{
+            position: "absolute",
+            left: diagonalLabel.x,
+            top: diagonalLabel.y,
+            color: "red",
+            mixBlendMode: "difference",
+            pointerEvents: "none",
+            fontSize: 12,
+            fontFamily: "sans-serif",
+            whiteSpace: "nowrap",
+            zIndex: zIndexMap.dimensionOverlay,
+          }}
+        >
+          {diagonalLabel.distance.toFixed(2)}
+        </div>
+      )}
+      <div
+        style={{
+          position: "absolute",
+          left,
+          width,
+          textAlign: "center",
+          top: screenStart.y + 2,
+          color: "red",
+          mixBlendMode: "difference",
+          pointerEvents: "none",
+          marginTop: flipY ? 0 : -20,
+          fontSize: 12,
+          fontFamily: "sans-serif",
+          zIndex: zIndexMap.dimensionOverlay,
+        }}
+      >
+        {Math.abs(dimension.start.x - dimension.end.x).toFixed(2)}
+      </div>
+      <div
+        style={{
+          position: "absolute",
+          left: screenEnd.x,
+          height,
+          display: "flex",
+          flexDirection: "column",
+          justifyContent: "center",
+          top,
+          color: "red",
+          pointerEvents: "none",
+          mixBlendMode: "difference",
+          fontSize: 12,
+          fontFamily: "sans-serif",
+          zIndex: zIndexMap.dimensionOverlay,
+        }}
+      >
+        <div
+          style={{
+            marginLeft: flipX ? "-100%" : 4,
+            paddingRight: 4,
+          }}
+        >
+          {Math.abs(dimension.start.y - dimension.end.y).toFixed(2)}
+        </div>
+      </div>
+      {/* biome-ignore lint/a11y/noSvgWithoutTitle: <explanation> */}
+      <svg
+        style={{
+          position: "absolute",
+          left: 0,
+          top: 0,
+          pointerEvents: "none",
+          mixBlendMode: "difference",
+          zIndex: zIndexMap.dimensionOverlay,
+        }}
+        width={containerWidth}
+        height={containerHeight}
+      >
+        <defs>
+          <marker
+            id={markerId}
+            orient="auto"
+            markerWidth="3"
+            markerHeight="4"
+            refX="2"
+            refY="2"
+          >
+            <path d="M0,0 V4 L2,2 Z" fill="red" />
+          </marker>
+        </defs>
+        <line
+          x1={screenStart.x}
+          y1={screenStart.y}
+          x2={screenEnd.x}
+          y2={screenEnd.y}
+          markerEnd={`url(#${markerId})`}
+          strokeWidth={1.5}
+          fill="none"
+          stroke="red"
+        />
+        <line
+          x1={screenStart.x}
+          y1={screenStart.y}
+          x2={screenEnd.x}
+          y2={screenStart.y}
+          strokeWidth={1.5}
+          fill="none"
+          strokeDasharray={"2,2"}
+          stroke="red"
+        />
+        <line
+          x1={screenEnd.x}
+          y1={screenStart.y}
+          x2={screenEnd.x}
+          y2={screenEnd.y}
+          strokeWidth={1.5}
+          fill="none"
+          strokeDasharray={"2,2"}
+          stroke="red"
+        />
+      </svg>
+      <button
+        type="button"
+        data-sticky-dimension-remove
+        aria-label="Remove pinned dimension"
+        onMouseDown={(e) => {
+          e.stopPropagation()
+        }}
+        onClick={(e) => {
+          e.stopPropagation()
+          onRemove(dimension.id)
+        }}
+        style={{
+          position: "absolute",
+          left: screenEnd.x + 6,
+          top: screenEnd.y - 10,
+          width: 16,
+          height: 16,
+          lineHeight: "14px",
+          padding: 0,
+          border: "1px solid rgba(255, 255, 255, 0.35)",
+          borderRadius: "50%",
+          background: "rgba(20, 20, 20, 0.8)",
+          color: "white",
+          fontSize: 11,
+          cursor: "pointer",
+          zIndex: zIndexMap.dimensionOverlay + 1,
+        }}
+      >
+        ×
+      </button>
+    </>
+  )
 }
 
 const shouldExcludePrimitiveFromSnapping = (primitive: Primitive) => {
@@ -80,8 +299,14 @@ export const DimensionOverlay = ({
     start: null as string | null,
     end: null as string | null,
   })
+  const [stickyDimensions, setStickyDimensions] = useState<StickyDimension[]>(
+    [],
+  )
 
   const isMouseOverContainer = useGlobalStore((s) => s.is_mouse_over_container)
+  const isStickyDimensionsEnabled = useGlobalStore(
+    (s) => s.is_sticky_dimensions_enabled,
+  )
 
   const disarmMeasure = useCallback(() => {
     if (measureToolArmed) {
@@ -300,6 +525,13 @@ export const DimensionOverlay = ({
         disarmMeasure()
       }
       if (e.key === "Escape") {
+        const hadActiveTool =
+          dimensionToolVisible ||
+          dimensionToolStretching ||
+          measureToolArmed ||
+          boundsToolVisible ||
+          boundsToolDragging ||
+          boundsToolArmed
         setDimensionToolVisible(false)
         setDimensionToolStretching(false)
         setActiveSnapIds({ start: null, end: null })
@@ -307,6 +539,9 @@ export const DimensionOverlay = ({
         setBoundsToolDragging(false)
         disarmMeasure()
         disarmBounds()
+        if (!hadActiveTool) {
+          setStickyDimensions([])
+        }
       }
     }
 
@@ -338,6 +573,11 @@ export const DimensionOverlay = ({
   }, [
     isMouseOverContainer,
     dimensionToolVisible,
+    dimensionToolStretching,
+    measureToolArmed,
+    boundsToolVisible,
+    boundsToolDragging,
+    boundsToolArmed,
     disarmMeasure,
     disarmBounds,
     findSnap,
@@ -466,6 +706,13 @@ export const DimensionOverlay = ({
         }
       }}
       onMouseDown={(e) => {
+        if (
+          (e.target as HTMLElement | null)?.closest(
+            "[data-sticky-dimension-remove]",
+          )
+        ) {
+          return
+        }
         // Keep this through mouse-up: starting or dismissing a measurement
         // changes the tool state before the resulting click reaches the toolbar.
         measurementPointerDownRef.current =
@@ -493,8 +740,17 @@ export const DimensionOverlay = ({
           setDimensionToolStretching(true)
           disarmMeasure()
         } else if (dimensionToolStretching) {
-          setDimensionToolStretching(false)
-          setActiveSnapIds((prev) => ({ ...prev, end: null }))
+          if (isStickyDimensionsEnabled || e.shiftKey) {
+            setStickyDimensions((prev) =>
+              pinStickyDimension(prev, dStart, dEnd),
+            )
+            setDimensionToolVisible(false)
+            setDimensionToolStretching(false)
+            setActiveSnapIds({ start: null, end: null })
+          } else {
+            setDimensionToolStretching(false)
+            setActiveSnapIds((prev) => ({ ...prev, end: null }))
+          }
         } else if (dimensionToolVisible) {
           setDimensionToolVisible(false)
           setActiveSnapIds({ start: null, end: null })
@@ -518,6 +774,18 @@ export const DimensionOverlay = ({
       }}
     >
       {children}
+      {stickyDimensions.map((dimension) => (
+        <StickyDimensionArrow
+          key={dimension.id}
+          dimension={dimension}
+          transform={transform}
+          containerWidth={containerBounds?.width ?? 0}
+          containerHeight={containerBounds?.height ?? 0}
+          onRemove={(id) =>
+            setStickyDimensions((prev) => removeStickyDimension(prev, id))
+          }
+        />
+      ))}
       {boundsToolVisible && (
         <>
           {/* biome-ignore lint/a11y/noSvgWithoutTitle: <explanation> */}
