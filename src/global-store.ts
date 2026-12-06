@@ -45,6 +45,8 @@ export interface State {
   is_showing_fabrication_notes: boolean
   is_showing_pcb_notes: boolean
   is_showing_differential_pair_phase_skew: boolean
+  is_snapping_enabled: boolean
+  snap_threshold_px: number
   pcb_group_view_mode: "all" | "named_only"
 
   hovered_error_id: string | null
@@ -68,6 +70,8 @@ export interface State {
   setIsShowingFabricationNotes: (is_showing: boolean) => void
   setIsShowingPcbNotes: (is_showing: boolean) => void
   setIsShowingDifferentialPairPhaseSkew: (is_showing: boolean) => void
+  setIsSnappingEnabled: (enabled: boolean) => void
+  setSnapThresholdPx: (thresholdPx: number) => void
   setPcbGroupViewMode: (mode: "all" | "named_only") => void
   setHoveredErrorId: (errorId: string | null) => void
   setFocusedErrorId: (errorId: string | null) => void
@@ -154,6 +158,14 @@ export const createStore = (
           true,
         ),
         is_showing_differential_pair_phase_skew: false,
+        is_snapping_enabled: getStoredBoolean(
+          STORAGE_KEYS.IS_SNAPPING_ENABLED,
+          true,
+        ),
+        snap_threshold_px: Math.max(
+          0,
+          Math.min(64, getStoredNumber(STORAGE_KEYS.SNAP_THRESHOLD_PX, 16)),
+        ),
         pcb_group_view_mode: disablePcbGroups
           ? "all"
           : (getStoredString(
@@ -226,6 +238,16 @@ export const createStore = (
         setIsShowingPcbNotes: (is_showing) => {
           setStoredBoolean(STORAGE_KEYS.IS_SHOWING_PCB_NOTES, is_showing)
           set({ is_showing_pcb_notes: is_showing })
+        },
+        setIsSnappingEnabled: (enabled) => {
+          setStoredBoolean(STORAGE_KEYS.IS_SNAPPING_ENABLED, enabled)
+          set({ is_snapping_enabled: enabled })
+        },
+        setSnapThresholdPx: (thresholdPx) => {
+          if (!Number.isFinite(thresholdPx)) return
+          const value = Math.max(0, Math.min(64, thresholdPx))
+          setStoredNumber(STORAGE_KEYS.SNAP_THRESHOLD_PX, value)
+          set({ snap_threshold_px: value })
         },
         setPcbGroupViewMode: (mode) => {
           if (disablePcbGroups) return
