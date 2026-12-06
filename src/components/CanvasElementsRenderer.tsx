@@ -1,4 +1,4 @@
-import type { ManualEditEvent } from "@tscircuit/props"
+import type { PcbViewerEditEvent } from "lib/apply-edit-events"
 import type { AnyCircuitElement } from "circuit-json"
 import { getFullConnectivityMapFromCircuitJson } from "circuit-json-to-connectivity-map"
 import type { GraphicsObject } from "graphics-debug"
@@ -73,8 +73,8 @@ export interface CanvasElementsRendererProps {
   onContextMenuOpenChange?: (open: boolean) => void
   onRenderComplete?: () => void
   cancelPanDrag: () => void
-  onCreateEditEvent: (event: ManualEditEvent) => void
-  onModifyEditEvent: (event: Partial<ManualEditEvent>) => void
+  onCreateEditEvent: (event: PcbViewerEditEvent) => void
+  onModifyEditEvent: (event: Partial<PcbViewerEditEvent>) => void
 }
 
 function getHitTestCandidates({
