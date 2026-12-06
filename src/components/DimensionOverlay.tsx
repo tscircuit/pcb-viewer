@@ -24,9 +24,64 @@ interface Props {
   cancelPanDrag?: () => void
 }
 
-const SNAP_THRESHOLD_PX = 16
+export const DEFAULT_SNAP_THRESHOLD_PX = 16
 const EMPTY_PRIMITIVES: Primitive[] = []
 const DEFAULT_TRANSFORM = identity()
+
+export interface ScreenSnapCandidate {
+  id: string
+  point: { x: number; y: number }
+  screenPoint: { x: number; y: number }
+}
+
+export const findBestSnapPoint = ({
+  rwPoint,
+  screenSnappingPoints,
+  transform,
+  enabled = true,
+  thresholdPx = DEFAULT_SNAP_THRESHOLD_PX,
+}: {
+  rwPoint: { x: number; y: number }
+  screenSnappingPoints: ScreenSnapCandidate[]
+  transform: Matrix
+  enabled?: boolean
+  thresholdPx?: number
+}): { point: { x: number; y: number }; id: string | null } => {
+  if (!enabled || !Number.isFinite(thresholdPx) || thresholdPx <= 0) {
+    return { point: rwPoint, id: null }
+  }
+  if (screenSnappingPoints.length === 0) {
+    return { point: rwPoint, id: null }
+  }
+
+  const screenPoint = applyToPoint(transform, rwPoint)
+  let bestMatch: {
+    distance: number
+    id: string
+    point: { x: number; y: number }
+  } | null = null
+
+  for (const snap of screenSnappingPoints) {
+    const dx = snap.screenPoint.x - screenPoint.x
+    const dy = snap.screenPoint.y - screenPoint.y
+    const distance = Math.hypot(dx, dy)
+
+    if (distance > thresholdPx) continue
+    if (!bestMatch || distance < bestMatch.distance) {
+      bestMatch = {
+        distance,
+        id: snap.id,
+        point: snap.point,
+      }
+    }
+  }
+
+  if (!bestMatch) {
+    return { point: rwPoint, id: null }
+  }
+
+  return { point: bestMatch.point, id: bestMatch.id }
+}
 
 export interface BoundsSelection {
   minX: number
@@ -82,6 +137,9 @@ export const DimensionOverlay = ({
   })
 
   const isMouseOverContainer = useGlobalStore((s) => s.is_mouse_over_container)
+  const isSnappingEnabled = useGlobalStore((s) => s.is_snapping_enabled)
+  const snapThresholdPx = useGlobalStore((s) => s.snap_threshold_px)
+  const snappingActive = isSnappingEnabled && snapThresholdPx > 0
 
   const disarmMeasure = useCallback(() => {
     if (measureToolArmed) {
@@ -213,12 +271,23 @@ export const DimensionOverlay = ({
     return getScreenSnappingPoints({
       snappingPoints,
       realToScreenTransform: transform!,
-      isEnabled: measureToolArmed || dimensionToolStretching,
+      isEnabled:
+        snappingActive && (measureToolArmed || dimensionToolStretching),
     })
-  }, [snappingPoints, transform, measureToolArmed, dimensionToolStretching])
+  }, [
+    snappingPoints,
+    transform,
+    snappingActive,
+    measureToolArmed,
+    dimensionToolStretching,
+  ])
 
   const findSnap = useCallback(
-    (rwPoint: { x: number; y: number }) => {
+    (rwPoint: { x: number; y: number }, bypassSnap = false) => {
+      if (!snappingActive || bypassSnap) {
+        return { point: rwPoint, id: null as string | null }
+      }
+
       let screenSnappingPoints = snappingPointsWithScreen
       if (screenSnappingPoints.length === 0) {
         screenSnappingPoints = getScreenSnappingPoints({
@@ -228,39 +297,21 @@ export const DimensionOverlay = ({
         })
       }
 
-      if (screenSnappingPoints.length === 0) {
-        return { point: rwPoint, id: null as string | null }
-      }
-
-      const screenPoint = applyToPoint(transform!, rwPoint)
-      let bestMatch: {
-        distance: number
-        id: string
-        point: { x: number; y: number }
-      } | null = null
-
-      for (const snap of screenSnappingPoints) {
-        const dx = snap.screenPoint.x - screenPoint.x
-        const dy = snap.screenPoint.y - screenPoint.y
-        const distance = Math.hypot(dx, dy)
-
-        if (distance > SNAP_THRESHOLD_PX) continue
-        if (!bestMatch || distance < bestMatch.distance) {
-          bestMatch = {
-            distance,
-            id: snap.id,
-            point: snap.point,
-          }
-        }
-      }
-
-      if (!bestMatch) {
-        return { point: rwPoint, id: null as string | null }
-      }
-
-      return { point: bestMatch.point, id: bestMatch.id }
+      return findBestSnapPoint({
+        rwPoint,
+        screenSnappingPoints,
+        transform: transform!,
+        enabled: true,
+        thresholdPx: snapThresholdPx,
+      })
     },
-    [snappingPoints, snappingPointsWithScreen, transform],
+    [
+      snappingActive,
+      snapThresholdPx,
+      snappingPoints,
+      snappingPointsWithScreen,
+      transform,
+    ],
   )
 
   useEffect(() => {
@@ -456,7 +507,7 @@ export const DimensionOverlay = ({
         mousePosRef.current.y = rwPoint.y
 
         if (dimensionToolStretching) {
-          const snap = findSnap(rwPoint)
+          const snap = findSnap(rwPoint, e.altKey)
           setDEnd({ x: snap.point.x, y: snap.point.y })
           setActiveSnapIds((prev) => ({ ...prev, end: snap.id }))
         }
@@ -485,7 +536,7 @@ export const DimensionOverlay = ({
           setBoundsToolDragging(true)
           disarmBounds()
         } else if (measureToolArmed && !dimensionToolVisible) {
-          const snap = findSnap(rwPoint)
+          const snap = findSnap(rwPoint, e.altKey)
           setDStart({ x: snap.point.x, y: snap.point.y })
           setDEnd({ x: snap.point.x, y: snap.point.y })
           setActiveSnapIds({ start: snap.id, end: snap.id })
@@ -688,7 +739,7 @@ export const DimensionOverlay = ({
               stroke="red"
             />
           </svg>
-          {dimensionToolStretching && (
+          {dimensionToolStretching && snappingActive && (
             <DimensionSnapGuides
               points={snappingPointsWithScreen}
               startId={activeSnapIds.start}
