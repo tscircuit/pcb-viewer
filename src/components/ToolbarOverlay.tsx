@@ -186,6 +186,7 @@ export const ToolbarOverlay = ({
     setIsShowingSilkscreen,
     setIsShowingFabricationNotes,
     setIsShowingPcbNotes,
+    setIsStickyDimensionsEnabled,
     setPcbGroupViewMode,
     setHoveredErrorId,
     setFocusedErrorId,
@@ -210,6 +211,7 @@ export const ToolbarOverlay = ({
       is_showing_silkscreen: s.is_showing_silkscreen,
       is_showing_fabrication_notes: s.is_showing_fabrication_notes,
       is_showing_pcb_notes: s.is_showing_pcb_notes,
+      is_sticky_dimensions_enabled: s.is_sticky_dimensions_enabled,
       pcb_group_view_mode: s.pcb_group_view_mode,
     },
     setIsShowingRatsNest: s.setIsShowingRatsNest,
@@ -227,6 +229,7 @@ export const ToolbarOverlay = ({
     setIsShowingSilkscreen: s.setIsShowingSilkscreen,
     setIsShowingFabricationNotes: s.setIsShowingFabricationNotes,
     setIsShowingPcbNotes: s.setIsShowingPcbNotes,
+    setIsStickyDimensionsEnabled: s.setIsStickyDimensionsEnabled,
     setPcbGroupViewMode: s.setPcbGroupViewMode,
     setHoveredErrorId: s.setHoveredErrorId,
     setFocusedErrorId: s.setFocusedErrorId,
@@ -764,6 +767,15 @@ export const ToolbarOverlay = ({
                   checked={viewSettings.is_showing_pcb_notes}
                   onClick={() => {
                     setIsShowingPcbNotes(!viewSettings.is_showing_pcb_notes)
+                  }}
+                />
+                <CheckboxMenuItem
+                  label="Sticky Dimension Arrows"
+                  checked={viewSettings.is_sticky_dimensions_enabled}
+                  onClick={() => {
+                    setIsStickyDimensionsEnabled(
+                      !viewSettings.is_sticky_dimensions_enabled,
+                    )
                   }}
                 />
                 <CheckboxMenuItem
