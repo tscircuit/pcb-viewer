@@ -12,6 +12,7 @@ import { useMeasure } from "react-use"
 import { type Matrix, compose, scale, translate } from "transformation-matrix"
 import useMouseMatrixTransform from "use-mouse-matrix-transform"
 import { CanvasElementsRenderer } from "./components/CanvasElementsRenderer"
+import { isMouseDownClaimedByPlacement } from "./components/EditPlacementOverlay"
 import { ContextProviders } from "./components/ContextProviders"
 import type { BoundsSelection } from "./components/DimensionOverlay"
 import {
@@ -100,12 +101,18 @@ export const PCBViewer = ({
   )
   const [isContextMenuOpen, setIsContextMenuOpen] = useState(false)
   const contextMenuOpenRef = useRef(false)
+  const isPlacementDraggingRef = useRef(false)
   const [ref, refDimensions] = useMeasure()
   const { transform, setTransform: setTransformOnAnimationFrame } =
     useAnimationFrameTransformState(defaultTransform)
   const shouldAllowCanvasInteraction = useCallback(
     (event: MouseEvent | TouchEvent | WheelEvent) => {
       if (contextMenuOpenRef.current) return false
+      if (
+        isPlacementDraggingRef.current ||
+        isMouseDownClaimedByPlacement(event)
+      )
+        return false
       if (
         event instanceof MouseEvent &&
         (event.button === 2 || (event.buttons & 2) !== 0)
@@ -151,6 +158,14 @@ export const PCBViewer = ({
       contextMenuOpenRef.current = open
       if (open) cancelPanDrag()
       setIsContextMenuOpen(open)
+    },
+    [cancelPanDrag],
+  )
+
+  const onPlacementDragActiveChange = useCallback(
+    (active: boolean) => {
+      isPlacementDraggingRef.current = active
+      if (active) cancelPanDrag()
     },
     [cancelPanDrag],
   )
@@ -317,6 +332,7 @@ export const PCBViewer = ({
               focusedPcbComponent={focusedPcbComponent}
               onSearchComponent={focusSearchComponent}
               cancelPanDrag={cancelPanDrag}
+              onPlacementDragActiveChange={onPlacementDragActiveChange}
               onContextMenuOpenChange={onContextMenuOpenChange}
               onCreateEditEvent={onCreateEditEvent}
               onModifyEditEvent={onModifyEditEvent}
