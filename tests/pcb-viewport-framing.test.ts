@@ -32,6 +32,25 @@ test("fits physical boards and refits geometry updates while retaining component
     await page.goto(url.href)
     await expectBoardFraming(page, { width: 428.43, height: 450 })
 
+    // A mounted layer can exist before resize establishes its backing size.
+    expect(
+      await page.evaluate(() => {
+        const canvas =
+          document.querySelector<HTMLCanvasElement>(".pcb-layer-board")!
+        canvas.width = 0
+        return window.pcbViewportTest.getPaintedBoardBounds()
+      }),
+    ).toBeNull()
+    expect(
+      await page.evaluate(() => {
+        const canvas =
+          document.querySelector<HTMLCanvasElement>(".pcb-layer-board")!
+        canvas.width = 800
+        canvas.height = 0
+        return window.pcbViewportTest.getPaintedBoardBounds()
+      }),
+    ).toBeNull()
+
     url.searchParams.set("scenario", "panel")
     await page.goto(url.href)
     await expectBoardFraming(page, { width: 600, height: 450 })
