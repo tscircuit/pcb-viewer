@@ -21,6 +21,7 @@ test("fabrication notes are opt-in and only paint their assigned board side", as
     })
     for (const layer of ["top", "bottom"] as const) {
       const page = await browser.newPage({
+        hasTouch: true,
         viewport: { width: 600, height: 400 },
       })
       const errors: string[] = []
@@ -30,9 +31,12 @@ test("fabrication notes are opt-in and only paint their assigned board side", as
         `${server.resolvedUrls!.local[0]}tests/fabrication-note-visibility/?layer=${layer}`,
       )
       await page.waitForSelector(".pcb-layer-top")
-      const menu = page.locator("[data-view-menu] > div > div").first()
+      const menu = page.getByRole("button", { name: "View", exact: true })
       const label = page.getByText("Show Fabrication Notes", { exact: true })
-      const checkbox = label.locator("..").locator("input")
+      const checkbox = page.getByRole("checkbox", {
+        name: "Show Fabrication Notes",
+        exact: true,
+      })
       const paintedPixels = (side: string) =>
         page.locator(`.pcb-layer-${side}_fabrication`).evaluate((element) => {
           const canvas = element as HTMLCanvasElement
@@ -42,11 +46,11 @@ test("fabrication notes are opt-in and only paint their assigned board side", as
           return data.filter((value, index) => index % 4 === 3 && value > 0)
             .length
         })
-      await menu.click({ delay: 350 })
+      await menu.tap()
       expect(await checkbox.isChecked()).toBe(false)
       expect(await paintedPixels("top")).toBe(0)
       expect(await paintedPixels("bottom")).toBe(0)
-      await label.click()
+      await label.tap()
       expect(await checkbox.isChecked()).toBe(true)
       expect(await page.evaluate((key) => localStorage.getItem(key), key)).toBe(
         "true",

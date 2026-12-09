@@ -10,6 +10,7 @@ import { zIndexMap } from "lib/util/z-index-map"
 import {
   useCallback,
   useEffect,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -23,7 +24,7 @@ import type {
 } from "../lib/get-pad-component"
 import type { XRayGroup } from "../lib/x-ray-net"
 import { ComponentSearch } from "./ComponentSearch"
-import { ToolbarButton } from "./ToolbarButton"
+import { ToolbarButton, getToolbarButtonStyle } from "./ToolbarButton"
 import { ToolbarErrorDropdown } from "./ToolbarErrorDropdown"
 import { VisibilityContextMenu } from "./VisibilityContextMenu"
 
@@ -59,6 +60,7 @@ interface CheckboxMenuItemProps {
 
 interface RadioMenuItemProps {
   label: string
+  name: string
   checked: boolean
   onClick: () => void
 }
@@ -95,61 +97,48 @@ export const LayerButton = ({ name, selected, onClick }: LayerButtonProps) => {
   )
 }
 
+const viewMenuOptionStyle = css`
+  margin-top: 2px;
+  padding: 4px;
+  padding-left: 8px;
+  padding-right: 18px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  touch-action: manipulation;
+
+  &:hover {
+    background-color: rgba(255, 255, 255, 0.1);
+  }
+`
+
 const CheckboxMenuItem = ({
   label,
   checked,
   onClick,
 }: CheckboxMenuItemProps) => {
-  const { style: touchStyle, ...touchHandlers } = useMobileTouch(onClick)
+  const { onTouchEnd } = useMobileTouch(onClick)
   return (
-    <div
-      className={css`
-        margin-top: 2px;
-        padding: 4px;
-        padding-left: 8px;
-        padding-right: 18px;
-        cursor: pointer;
-        display: flex;
-        align-items: center;
-        gap: 8px;
-
-        &:hover {
-          background-color: rgba(255, 255, 255, 0.1);
-        }
-      `}
-      {...touchHandlers}
-      style={touchStyle}
-    >
-      <input type="checkbox" checked={checked} onChange={() => {}} readOnly />
+    <label className={viewMenuOptionStyle} onTouchEnd={onTouchEnd}>
+      <input type="checkbox" checked={checked} onChange={onClick} />
       <span style={{ color: "#eee" }}>{label}</span>
-    </div>
+    </label>
   )
 }
 
-const RadioMenuItem = ({ label, checked, onClick }: RadioMenuItemProps) => {
-  const { style: touchStyle, ...touchHandlers } = useMobileTouch(onClick)
+const RadioMenuItem = ({
+  label,
+  name,
+  checked,
+  onClick,
+}: RadioMenuItemProps) => {
+  const { onTouchEnd } = useMobileTouch(onClick)
   return (
-    <div
-      className={css`
-        margin-top: 2px;
-        padding: 4px;
-        padding-left: 8px;
-        padding-right: 18px;
-        cursor: pointer;
-        display: flex;
-        align-items: center;
-        gap: 8px;
-
-        &:hover {
-          background-color: rgba(255, 255, 255, 0.1);
-        }
-      `}
-      {...touchHandlers}
-      style={touchStyle}
-    >
-      <input type="radio" checked={checked} onChange={() => {}} readOnly />
+    <label className={viewMenuOptionStyle} onTouchEnd={onTouchEnd}>
+      <input type="radio" name={name} checked={checked} onChange={onClick} />
       <span style={{ color: "#eee" }}>{label}</span>
-    </div>
+    </label>
   )
 }
 
@@ -261,6 +250,8 @@ export const ToolbarOverlay = ({
     onContextMenuOpenChange?.(false)
   }, [onContextMenuOpenChange])
   const [isViewMenuOpen, setViewMenuOpen] = useState(false)
+  const viewMenuId = useId()
+  const viewMenuButtonRef = useRef<HTMLButtonElement>(null)
   const [isLayerMenuOpen, setLayerMenuOpen] = useState(false)
   const [isErrorsOpen, setErrorsOpen] = useState(false)
   const [measureToolArmed, setMeasureToolArmed] = useState(false)
@@ -422,6 +413,9 @@ export const ToolbarOverlay = ({
       setErrorsOpen(false)
     }
   }, [isViewMenuOpen])
+  // The canvas pan listener cancels native touch clicks.
+  const { onClick: onViewMenuClick, onTouchEnd: onViewMenuTouchEnd } =
+    useMobileTouch(handleViewMenuToggle)
 
   const stopCanvasInteractionPropagation = useCallback(
     (
@@ -650,21 +644,50 @@ export const ToolbarOverlay = ({
           <div>Bounds</div>
         </ToolbarButton>
 
-        <ToolbarButton
+        <div
           data-view-menu
-          isSmallScreen={isSmallScreen}
-          onClick={handleViewMenuToggle}
+          style={{ ...getToolbarButtonStyle(isSmallScreen), padding: 0 }}
+          onClick={(event) => event.stopPropagation()}
+          onKeyDown={(event) => {
+            if (event.key !== "Escape" || !isViewMenuOpen) return
+            event.preventDefault()
+            event.stopPropagation()
+            setViewMenuOpen(false)
+            viewMenuButtonRef.current?.focus()
+          }}
         >
           <div>
-            <div
+            <button
+              ref={viewMenuButtonRef}
+              type="button"
+              aria-expanded={isViewMenuOpen}
+              aria-controls={isViewMenuOpen ? viewMenuId : undefined}
+              onClick={(event) => {
+                if (event.detail === 0) handleViewMenuToggle()
+                else onViewMenuClick(event)
+              }}
+              onTouchEnd={onViewMenuTouchEnd}
+              className={css`
+                &:focus-visible {
+                  outline: 2px solid #eee;
+                  outline-offset: -2px;
+                }
+              `}
               style={{
+                ...getToolbarButtonStyle(isSmallScreen),
+                backgroundColor: "transparent",
+                border: 0,
                 display: "flex",
                 alignItems: "center",
                 gap: "4px",
+                fontFamily: "inherit",
+                width: "100%",
+                touchAction: "manipulation",
               }}
             >
               View
               <span
+                aria-hidden="true"
                 style={{
                   fontSize: "8px",
                   transform: isViewMenuOpen ? "rotate(180deg)" : "rotate(0)",
@@ -674,9 +697,15 @@ export const ToolbarOverlay = ({
               >
                 ▼
               </span>
-            </div>
+            </button>
             {isViewMenuOpen && (
-              <div style={{ marginTop: 4, minWidth: 120 }}>
+              <div
+                id={viewMenuId}
+                style={{
+                  margin: `0 ${isSmallScreen ? 8 : 6}px 4px`,
+                  minWidth: 120,
+                }}
+              >
                 <CheckboxMenuItem
                   label="Show All Trace Lengths"
                   checked={viewSettings.is_showing_multiple_traces_length}
@@ -786,6 +815,7 @@ export const ToolbarOverlay = ({
                   <div style={{ marginLeft: 16 }}>
                     <RadioMenuItem
                       label="Show All Groups"
+                      name={`${viewMenuId}-group-mode`}
                       checked={viewSettings.pcb_group_view_mode === "all"}
                       onClick={() => {
                         setPcbGroupViewMode("all")
@@ -793,6 +823,7 @@ export const ToolbarOverlay = ({
                     />
                     <RadioMenuItem
                       label="Show Named Groups"
+                      name={`${viewMenuId}-group-mode`}
                       checked={
                         viewSettings.pcb_group_view_mode === "named_only"
                       }
@@ -805,7 +836,7 @@ export const ToolbarOverlay = ({
               </div>
             )}
           </div>
-        </ToolbarButton>
+        </div>
       </div>
     </div>
   )
