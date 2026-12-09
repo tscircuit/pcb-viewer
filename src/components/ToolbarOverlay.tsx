@@ -28,6 +28,7 @@ import { ToolbarErrorDropdown } from "./ToolbarErrorDropdown"
 import { VisibilityContextMenu } from "./VisibilityContextMenu"
 
 interface Props {
+  toolEventTarget: EventTarget
   getComponentAtPoint?: (point: { x: number; y: number }) =>
     | PadComponent
     | undefined
@@ -154,6 +155,7 @@ const RadioMenuItem = ({ label, checked, onClick }: RadioMenuItemProps) => {
 }
 
 export const ToolbarOverlay = ({
+  toolEventTarget,
   children,
   elements,
   onSearchComponent,
@@ -271,17 +273,17 @@ export const ToolbarOverlay = ({
     const disarm = () => setMeasureToolArmed(false)
     const armBounds = () => setBoundsToolArmed(true)
     const disarmBounds = () => setBoundsToolArmed(false)
-    window.addEventListener("arm-dimension-tool", arm)
-    window.addEventListener("disarm-dimension-tool", disarm)
-    window.addEventListener("arm-bounds-tool", armBounds)
-    window.addEventListener("disarm-bounds-tool", disarmBounds)
+    toolEventTarget.addEventListener("arm-dimension-tool", arm)
+    toolEventTarget.addEventListener("disarm-dimension-tool", disarm)
+    toolEventTarget.addEventListener("arm-bounds-tool", armBounds)
+    toolEventTarget.addEventListener("disarm-bounds-tool", disarmBounds)
     return () => {
-      window.removeEventListener("arm-dimension-tool", arm)
-      window.removeEventListener("disarm-dimension-tool", disarm)
-      window.removeEventListener("arm-bounds-tool", armBounds)
-      window.removeEventListener("disarm-bounds-tool", disarmBounds)
+      toolEventTarget.removeEventListener("arm-dimension-tool", arm)
+      toolEventTarget.removeEventListener("disarm-dimension-tool", disarm)
+      toolEventTarget.removeEventListener("arm-bounds-tool", armBounds)
+      toolEventTarget.removeEventListener("disarm-bounds-tool", disarmBounds)
     }
-  }, [])
+  }, [toolEventTarget])
 
   const availableLayers = useMemo(
     () => getCopperLayerRefsFromElements(elements ?? []),
@@ -406,14 +408,14 @@ export const ToolbarOverlay = ({
   const handleMeasureToolClick = useCallback(() => {
     setMeasureToolArmed(true)
     setBoundsToolArmed(false)
-    window.dispatchEvent(new Event("arm-dimension-tool"))
-  }, [])
+    toolEventTarget.dispatchEvent(new Event("arm-dimension-tool"))
+  }, [toolEventTarget])
 
   const handleBoundsToolClick = useCallback(() => {
     setBoundsToolArmed(true)
     setMeasureToolArmed(false)
-    window.dispatchEvent(new Event("arm-bounds-tool"))
-  }, [])
+    toolEventTarget.dispatchEvent(new Event("arm-bounds-tool"))
+  }, [toolEventTarget])
 
   const handleViewMenuToggle = useCallback(() => {
     const newViewMenuOpen = !isViewMenuOpen
