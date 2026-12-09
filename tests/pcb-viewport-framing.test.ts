@@ -1,10 +1,22 @@
 import { expect, test } from "bun:test"
 import { fileURLToPath } from "node:url"
-import { type Browser, chromium } from "playwright"
+import { type Browser, type Page, chromium } from "playwright"
 import { createServer } from "vite"
 import { expectBoardFraming } from "./viewport-framing/expect-board-framing"
 
-test("fits physical boards and refits geometry updates while retaining component-edit views", async () => {
+async function resizeViewer(page: Page, width: number) {
+  await page.locator("#root").evaluate((root, width) => {
+    root.style.width = `${width}px`
+  }, width)
+  await page.waitForFunction((width) => {
+    const canvas = document.querySelector<HTMLCanvasElement>(".pcb-layer-board")
+    return (
+      canvas?.width === width && window.pcbViewportTest.getPaintedBoardBounds()
+    )
+  }, width)
+}
+
+test("refits physical boards on geometry or viewport changes and preserves a manually adjusted view", async () => {
   const server = await createServer({
     root: fileURLToPath(new URL("../", import.meta.url)),
     server: { host: "127.0.0.1", port: 0 },
@@ -30,6 +42,11 @@ test("fits physical boards and refits geometry updates while retaining component
     )
 
     await page.goto(url.href)
+    await expectBoardFraming(page, { width: 428.43, height: 450 })
+    await page.mouse.click(400, 320)
+    await resizeViewer(page, 375)
+    await expectBoardFraming(page, { width: 281.25, height: 295.43 }, 375)
+    await resizeViewer(page, 800)
     await expectBoardFraming(page, { width: 428.43, height: 450 })
 
     url.searchParams.set("scenario", "panel")
@@ -80,6 +97,11 @@ test("fits physical boards and refits geometry updates while retaining component
           requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
         ),
     )
+    expect(
+      await page.evaluate(() => window.pcbViewportTest.getPaintedBoardBounds()),
+    ).toEqual(editedView.bounds)
+
+    await resizeViewer(page, 1000)
     expect(
       await page.evaluate(() => window.pcbViewportTest.getPaintedBoardBounds()),
     ).toEqual(editedView.bounds)

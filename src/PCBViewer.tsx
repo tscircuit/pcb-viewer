@@ -101,8 +101,34 @@ export const PCBViewer = ({
   const [isContextMenuOpen, setIsContextMenuOpen] = useState(false)
   const contextMenuOpenRef = useRef(false)
   const [ref, refDimensions] = useMeasure()
+  const viewportWidth = refDimensions.width
+  const automaticFitTransform = useRef<Matrix | null>(null)
+  const lastFit = useRef<{
+    boardSizeKey: string
+    width: number
+    height: number
+  } | null>(null)
   const { transform, setTransform: setTransformOnAnimationFrame } =
     useAnimationFrameTransformState(defaultTransform)
+  const onMouseTransformChange = useCallback(
+    (next: Matrix) => {
+      const fit = automaticFitTransform.current
+      // Mouse and touch can report an unchanged transform on a simple click.
+      if (
+        fit &&
+        (fit.a !== next.a ||
+          fit.b !== next.b ||
+          fit.c !== next.c ||
+          fit.d !== next.d ||
+          fit.e !== next.e ||
+          fit.f !== next.f)
+      ) {
+        automaticFitTransform.current = null
+      }
+      setTransformOnAnimationFrame(next)
+    },
+    [setTransformOnAnimationFrame],
+  )
   const shouldAllowCanvasInteraction = useCallback(
     (event: MouseEvent | TouchEvent | WheelEvent) => {
       if (contextMenuOpenRef.current) return false
@@ -125,7 +151,7 @@ export const PCBViewer = ({
     cancelDrag: cancelPanDrag,
   } = useMouseMatrixTransform({
     initialTransform: defaultTransform,
-    onSetTransform: setTransformOnAnimationFrame,
+    onSetTransform: onMouseTransformChange,
     enabled: isInteractionEnabled && !isContextMenuOpen,
     shouldDrag: shouldAllowCanvasInteraction,
   })
@@ -158,7 +184,6 @@ export const PCBViewer = ({
   let [editEvents, setEditEvents] = useState<ManualEditEvent[]>([])
   editEvents = editEventsProp ?? editEvents
 
-  const initialRenderCompleted = useRef(false)
   const touchStartRef = useRef<{ x: number; y: number } | null>(null)
   const circuitJsonKey = useMemo(
     () => calculateCircuitJsonKey(circuitJson),
@@ -168,44 +193,7 @@ export const PCBViewer = ({
     () => calculateBoardSizeKey(circuitJson),
     [circuitJson],
   )
-
-  const resetTransform = () => {
-    const elmBounds =
-      refDimensions?.width > 0 ? refDimensions : { width: 500, height: 500 }
-    const { center, width, height } = getPcbViewportBounds(elements)
-    const scaleFactor =
-      Math.min(
-        (elmBounds.width ?? 0) / width,
-        (elmBounds.height ?? 0) / height,
-        100,
-      ) * 0.75
-
-    const targetTransform = compose(
-      translate((elmBounds.width ?? 0) / 2, (elmBounds.height ?? 0) / 2),
-      scale(scaleFactor, -scaleFactor, 0, 0),
-      translate(-center.x, -center.y),
-    )
-
-    setTransform(targetTransform)
-    return
-  }
-
-  useEffect(() => {
-    if (!refDimensions?.width) return
-    if (!circuitJson) return
-    if (circuitJson.length === 0) return
-
-    if (!initialRenderCompleted.current) {
-      resetTransform()
-      initialRenderCompleted.current = true
-    }
-  }, [circuitJson, refDimensions])
-
-  useEffect(() => {
-    if (initialRenderCompleted.current === true) {
-      resetTransform()
-    }
-  }, [boardSizeKey])
+  const hasCircuit = Boolean(circuitJson?.length)
 
   const pcbElmsPreEdit = useMemo(() => {
     return (
@@ -222,6 +210,43 @@ export const PCBViewer = ({
     })
   }, [pcbElmsPreEdit, editEvents])
 
+  const resetTransform = useCallback(() => {
+    const measured = viewportWidth > 0 && height > 0
+    const fitWidth = measured ? viewportWidth : 500
+    const fitHeight = measured ? height : 500
+    const bounds = getPcbViewportBounds(elements)
+    const scaleFactor =
+      Math.min(fitWidth / bounds.width, fitHeight / bounds.height, 100) * 0.75
+    const targetTransform = compose(
+      translate(fitWidth / 2, fitHeight / 2),
+      scale(scaleFactor, -scaleFactor),
+      translate(-bounds.center.x, -bounds.center.y),
+    )
+
+    automaticFitTransform.current = targetTransform
+    if (measured && hasCircuit) {
+      lastFit.current = { boardSizeKey, width: viewportWidth, height }
+    }
+    setTransform(targetTransform)
+  }, [boardSizeKey, elements, hasCircuit, height, setTransform, viewportWidth])
+
+  useEffect(() => {
+    if (!hasCircuit) {
+      lastFit.current = null
+      return
+    }
+    if (viewportWidth <= 0 || height <= 0) return
+
+    const previous = lastFit.current
+    if (previous?.boardSizeKey === boardSizeKey) {
+      const resized =
+        previous.width !== viewportWidth || previous.height !== height
+      if (!resized || !automaticFitTransform.current) return
+    }
+
+    resetTransform()
+  }, [boardSizeKey, hasCircuit, height, resetTransform, viewportWidth])
+
   useEffect(() => {
     const request = controller?.focusRequest
     if (!request || !refDimensions.width || !height || !elements.length) return
@@ -232,6 +257,7 @@ export const PCBViewer = ({
       height,
     )
     if (focus) {
+      automaticFitTransform.current = null
       cancelPanDrag()
       setTransform(focus.transform)
       setFocusedPcbComponent(request)
@@ -256,6 +282,7 @@ export const PCBViewer = ({
         height,
       )
       if (!focus) return
+      automaticFitTransform.current = null
       cancelPanDrag()
       focusComponent(focus, width, height)
     },
