@@ -66,7 +66,7 @@ function nextFrame(page: Page) {
   )
 }
 
-test("View menu toggles the phase skew overlay and its hover readout", async () => {
+test("View menu toggles the phase skew overlay with keyboard and pointer", async () => {
   const circuit = new Circuit()
   circuit.add(<ForumExampleBoard />)
   await circuit.renderUntilSettled()
@@ -102,11 +102,14 @@ test("View menu toggles the phase skew overlay and its hover readout", async () 
     )
     await page.waitForSelector(".pcb-layer-top")
 
-    const menu = page.locator("[data-view-menu] > div > div").first()
+    const menu = page.getByRole("button", { name: "View", exact: true })
     const label = page.getByText("Show Differential Pair Phase Skew", {
       exact: true,
     })
-    const checkbox = label.locator("..").locator("input")
+    const checkbox = page.getByRole("checkbox", {
+      name: "Show Differential Pair Phase Skew",
+      exact: true,
+    })
     const hoverText = page.locator("[data-phase-skew-hover]")
     const lowerTrace = { x: 371, y: 272 }
     const emptySpace = { x: 400, y: 560 }
@@ -117,12 +120,30 @@ test("View menu toggles the phase skew overlay and its hover readout", async () 
     await page.mouse.move(emptySpace.x, emptySpace.y)
     const copperWithoutSkew = await readTopCopper(page)
 
-    await menu.click({ delay: 350 })
+    await page.keyboard.press("Tab")
+    await page.keyboard.press("Tab")
+    await page.keyboard.press("Tab")
+    expect(await menu.count()).toBe(1)
+    expect(
+      await menu.evaluate((element) => element === document.activeElement),
+    ).toBe(true)
+    expect(await menu.getAttribute("aria-expanded")).toBe("false")
+    await page.keyboard.press("Enter")
+    expect(await menu.getAttribute("aria-expanded")).toBe("true")
     expect(await checkbox.isChecked()).toBe(false)
-    await label.click()
+    await page.keyboard.press("Tab")
+    await page.keyboard.press("Tab")
+    expect(
+      await checkbox.evaluate((element) => element === document.activeElement),
+    ).toBe(true)
+    await page.keyboard.press("Space")
     expect(await checkbox.isChecked()).toBe(true)
-    await page.mouse.click(emptySpace.x, emptySpace.y)
+    await page.keyboard.press("Escape")
     await label.waitFor({ state: "detached" })
+    expect(await menu.getAttribute("aria-expanded")).toBe("false")
+    expect(
+      await menu.evaluate((element) => element === document.activeElement),
+    ).toBe(true)
     await nextFrame(page)
 
     const copperWithSkew = await readTopCopper(page)
