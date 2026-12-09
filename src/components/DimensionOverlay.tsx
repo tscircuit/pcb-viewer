@@ -16,6 +16,7 @@ import { getScreenSnappingPoints } from "lib/get-screen-snapping-points"
 import { DimensionSnapGuides } from "./DimensionSnapGuides"
 
 interface Props {
+  toolEventTarget: EventTarget
   transform?: Matrix
   children: any
   focusOnHover?: boolean
@@ -62,6 +63,7 @@ const shouldExcludePrimitiveFromSnapping = (primitive: Primitive) => {
 }
 
 export const DimensionOverlay = ({
+  toolEventTarget,
   children,
   transform,
   focusOnHover = false,
@@ -86,15 +88,15 @@ export const DimensionOverlay = ({
   const disarmMeasure = useCallback(() => {
     if (measureToolArmed) {
       setMeasureToolArmed(false)
-      window.dispatchEvent(new Event("disarm-dimension-tool"))
+      toolEventTarget.dispatchEvent(new Event("disarm-dimension-tool"))
     }
-  }, [measureToolArmed])
+  }, [measureToolArmed, toolEventTarget])
   const disarmBounds = useCallback(() => {
     if (boundsToolArmed) {
       setBoundsToolArmed(false)
-      window.dispatchEvent(new Event("disarm-bounds-tool"))
+      toolEventTarget.dispatchEvent(new Event("disarm-bounds-tool"))
     }
-  }, [boundsToolArmed])
+  }, [boundsToolArmed, toolEventTarget])
   // Start of dimension tool line in real-world coordinates (not screen)
   const [dStart, setDStart] = useState({ x: 0, y: 0 })
   // End of dimension tool line in real-world coordinates (not screen)
@@ -313,7 +315,7 @@ export const DimensionOverlay = ({
     const armMeasure = () => {
       setMeasureToolArmed(true)
       setBoundsToolArmed(false)
-      window.dispatchEvent(new Event("disarm-bounds-tool"))
+      toolEventTarget.dispatchEvent(new Event("disarm-bounds-tool"))
     }
 
     const armBounds = () => {
@@ -321,17 +323,17 @@ export const DimensionOverlay = ({
       setMeasureToolArmed(false)
       setDimensionToolVisible(false)
       setDimensionToolStretching(false)
-      window.dispatchEvent(new Event("disarm-dimension-tool"))
+      toolEventTarget.dispatchEvent(new Event("disarm-dimension-tool"))
     }
 
     window.addEventListener("keydown", down)
-    window.addEventListener("arm-dimension-tool", armMeasure)
-    window.addEventListener("arm-bounds-tool", armBounds)
+    toolEventTarget.addEventListener("arm-dimension-tool", armMeasure)
+    toolEventTarget.addEventListener("arm-bounds-tool", armBounds)
 
     return () => {
       window.removeEventListener("keydown", down)
-      window.removeEventListener("arm-dimension-tool", armMeasure)
-      window.removeEventListener("arm-bounds-tool", armBounds)
+      toolEventTarget.removeEventListener("arm-dimension-tool", armMeasure)
+      toolEventTarget.removeEventListener("arm-bounds-tool", armBounds)
       disarmMeasure()
       disarmBounds()
     }
@@ -341,6 +343,7 @@ export const DimensionOverlay = ({
     disarmMeasure,
     disarmBounds,
     findSnap,
+    toolEventTarget,
   ])
 
   const screenDStart = applyToPoint(transform, dStart)

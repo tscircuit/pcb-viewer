@@ -100,6 +100,7 @@ function getHitTestCandidates({
 
 export const CanvasElementsRenderer = (props: CanvasElementsRendererProps) => {
   const { transform, elements } = props
+  const [toolEventTarget] = useState(() => new EventTarget())
   const {
     hoveredErrorId,
     focusedErrorId,
@@ -438,6 +439,7 @@ export const CanvasElementsRenderer = (props: CanvasElementsRendererProps) => {
         onModifyEditEvent={props.onModifyEditEvent}
       >
         <DimensionOverlay
+          toolEventTarget={toolEventTarget}
           transform={transform!}
           focusOnHover={props.focusOnHover}
           primitives={primitivesWithoutInteractionMetadata}
@@ -445,6 +447,7 @@ export const CanvasElementsRenderer = (props: CanvasElementsRendererProps) => {
           cancelPanDrag={props.cancelPanDrag}
         >
           <ToolbarOverlay
+            toolEventTarget={toolEventTarget}
             elements={elements}
             onSearchComponent={props.onSearchComponent}
             getNetAtPoint={getNetAtPoint}
