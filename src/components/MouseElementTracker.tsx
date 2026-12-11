@@ -166,10 +166,23 @@ export const getPrimitivesUnderPoint = ({
 
     let w = 0
     let h = 0
+    let localPoint = rwPoint
 
     if ("w" in primitive && "h" in primitive) {
       w = primitive.w
       h = primitive.h
+      // Rotated rects and pills are drawn rotated around their center, so
+      // hit-test the point in the primitive's own unrotated frame
+      const ccwRotation = primitive.ccw_rotation ?? 0
+      if (ccwRotation) {
+        const radians = (-ccwRotation * Math.PI) / 180
+        const dx = rwPoint.x - primitive.x
+        const dy = rwPoint.y - primitive.y
+        localPoint = {
+          x: primitive.x + dx * Math.cos(radians) - dy * Math.sin(radians),
+          y: primitive.y + dx * Math.sin(radians) + dy * Math.cos(radians),
+        }
+      }
     } else if ("r" in primitive) {
       w = (primitive as any).r * 2
       h = (primitive as any).r * 2
@@ -182,8 +195,8 @@ export const getPrimitivesUnderPoint = ({
     }
 
     if (
-      Math.abs((primitive as any).x - rwPoint.x) < w / 2 &&
-      Math.abs((primitive as any).y - rwPoint.y) < h / 2
+      Math.abs((primitive as any).x - localPoint.x) < w / 2 &&
+      Math.abs((primitive as any).y - localPoint.y) < h / 2
     ) {
       newMousedPrimitives.push(primitive)
     }
