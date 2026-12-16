@@ -181,10 +181,23 @@ export const getPrimitivesUnderPoint = ({
       continue
     }
 
-    if (
-      Math.abs((primitive as any).x - rwPoint.x) < w / 2 &&
-      Math.abs((primitive as any).y - rwPoint.y) < h / 2
-    ) {
+    let dx = (primitive as any).x - rwPoint.x
+    let dy = (primitive as any).y - rwPoint.y
+
+    // A rotated pad is drawn turned, so the point has to be turned back into
+    // the pad's own frame before the axis-aligned test means anything.
+    const rotation = (primitive as any).ccw_rotation
+    if (typeof rotation === "number" && rotation !== 0) {
+      const radians = (rotation * Math.PI) / 180
+      const cos = Math.cos(radians)
+      const sin = Math.sin(radians)
+      const localX = dx * cos + dy * sin
+      const localY = -dx * sin + dy * cos
+      dx = localX
+      dy = localY
+    }
+
+    if (Math.abs(dx) < w / 2 && Math.abs(dy) < h / 2) {
       newMousedPrimitives.push(primitive)
     }
   }

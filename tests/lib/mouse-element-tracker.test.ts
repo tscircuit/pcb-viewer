@@ -47,3 +47,32 @@ it("hit-tests hidden traces while X-Ray is active so clicking the net can exit",
     }),
   ).toEqual([bottomTrace])
 })
+
+const rotatedPad = {
+  _pcb_drawing_object_id: "rotated_pad",
+  _element: { type: "pcb_smtpad", pcb_smtpad_id: "p", shape: "rotated_rect" },
+  pcb_drawing_type: "rect",
+  x: 0,
+  y: 0,
+  w: 2,
+  h: 0.5,
+  ccw_rotation: 45,
+} as any
+
+const hoverAt = (point: { x: number; y: number }) =>
+  getPrimitivesUnderPoint({
+    primitives: [rotatedPad],
+    rwPoint: point,
+    selectedLayer: "top",
+    transform: { a: 40, b: 0, c: 0, d: 40, e: 0, f: 0 },
+  })
+
+it("hit-tests a rotated pad along its own axes", () => {
+  expect(hoverAt({ x: 0.636, y: 0.636 })).toEqual([rotatedPad])
+  expect(hoverAt({ x: -0.141, y: 0.141 })).toEqual([rotatedPad])
+})
+
+it("does not hover the empty corner a rotated pad leaves behind", () => {
+  expect(hoverAt({ x: 0.9, y: 0 })).toEqual([])
+  expect(hoverAt({ x: 0, y: -0.9 })).toEqual([])
+})
