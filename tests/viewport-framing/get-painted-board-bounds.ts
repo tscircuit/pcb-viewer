@@ -7,7 +7,8 @@ export type PaintedBoardBounds = {
 
 export function getPaintedBoardBounds(): PaintedBoardBounds | null {
   const canvas = document.querySelector<HTMLCanvasElement>(".pcb-layer-board")
-  const context = canvas?.getContext("2d")
+  if (!canvas || canvas.width === 0 || canvas.height === 0) return null
+  const context = canvas.getContext("2d")
   if (!canvas || !context) return null
   const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data
   let minX = canvas.width

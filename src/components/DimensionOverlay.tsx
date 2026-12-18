@@ -435,7 +435,7 @@ export const DimensionOverlay = ({
         }
       }}
       onMouseLeave={() => {
-        if (containerRef.current) {
+        if (focusOnHover && containerRef.current) {
           containerRef.current.blur()
         }
       }}
