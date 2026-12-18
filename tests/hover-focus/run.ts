@@ -102,6 +102,12 @@ try {
       await viewer.evaluate((element) => element === document.activeElement),
       `${mode} click still focuses the viewer`,
     )
+    await page.mouse.move(790, 640)
+    assert.equal(
+      await viewer.evaluate((element) => element === document.activeElement),
+      mode !== "enabled",
+      `${mode} pointer exit only blurs when hover focus is enabled`,
+    )
   }
   assert.deepEqual(errors, [], "no browser page errors")
   await context.close()
