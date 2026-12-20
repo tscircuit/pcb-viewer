@@ -2,12 +2,18 @@ import { useCallback, useMemo, useState } from "react"
 import type { AnyCircuitElement } from "circuit-json"
 import { useCopyToClipboard } from "react-use"
 import { useMobileTouch } from "hooks/useMobileTouch"
+import colors from "lib/colors"
+import { getOrderedToolbarDiagnostics } from "lib/util/get-error-id"
 import { ToolbarButton } from "./ToolbarButton"
-import { groupErrorsByType } from "lib/util/group-errors-by-type"
+import {
+  formatToolbarDiagnosticLabel,
+  groupErrorsByType,
+} from "lib/util/group-errors-by-type"
 import { useToolbarErrorFocus } from "./useToolbarErrorFocus"
 
-type ToolbarErrorElement = AnyCircuitElement & {
+type ToolbarDiagnosticElement = AnyCircuitElement & {
   error_type?: string
+  warning_type?: string
   message?: string
   pcb_trace_error_id?: string
 }
@@ -95,19 +101,21 @@ export const ToolbarErrorDropdown = ({
     setFocusedErrorId,
   })
 
-  const errorElements = useMemo(
+  const { errorElements, warningElements, diagnosticElements } = useMemo(
     () =>
-      elements?.filter((el): el is ToolbarErrorElement =>
-        el.type.includes("error"),
-      ) ?? [],
+      getOrderedToolbarDiagnostics(
+        (elements ?? []) as ToolbarDiagnosticElement[],
+      ),
     [elements],
   )
 
   const errorCount = errorElements.length
+  const warningCount = warningElements.length
+  const totalDiagnosticCount = diagnosticElements.length
 
   const groupedErrorElements = useMemo(
-    () => groupErrorsByType(errorElements),
-    [errorElements],
+    () => groupErrorsByType(diagnosticElements),
+    [diagnosticElements],
   )
 
   const toggleErrorGroup = useCallback((errorType: string) => {
@@ -134,16 +142,28 @@ export const ToolbarErrorDropdown = ({
     })
   }, [])
 
+  const toolbarButtonStyle =
+    errorCount > 0
+      ? { color: "red" }
+      : warningCount > 0
+        ? { color: colors.board.drc_warning }
+        : undefined
+
   return (
     <div style={{ position: "relative" }}>
       <ToolbarButton
         isSmallScreen={isSmallScreen}
-        style={errorCount > 0 ? { color: "red" } : undefined}
+        style={toolbarButtonStyle}
         onClick={onToggle}
       >
-        <div>{errorCount} errors</div>
+        <div>
+          {formatToolbarDiagnosticLabel({
+            errorCount,
+            warningCount,
+          })}
+        </div>
       </ToolbarButton>
-      {isOpen && errorCount > 0 && (
+      {isOpen && totalDiagnosticCount > 0 && (
         <div
           style={{
             position: "absolute",
@@ -161,237 +181,245 @@ export const ToolbarErrorDropdown = ({
             boxShadow: "0 4px 12px rgba(0, 0, 0, 0.3)",
           }}
         >
-          {groupedErrorElements.map(({ errorType, errors }, groupIndex) => {
-            const isGroupCollapsed = collapsedErrorGroups.has(errorType)
+          {groupedErrorElements.map(
+            ({ errorType, severity, errors }, groupIndex) => {
+              const isGroupCollapsed = collapsedErrorGroups.has(errorType)
+              const headerColor =
+                severity === "warning" ? colors.board.drc_warning : "#ff6b6b"
 
-            return (
-              <div
-                key={errorType}
-                style={{
-                  borderBottom:
-                    groupIndex < groupedErrorElements.length - 1
-                      ? "1px solid #444"
-                      : "none",
-                }}
-              >
+              return (
                 <div
+                  key={errorType}
                   style={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    padding: "12px 16px",
-                    cursor: "pointer",
-                    backgroundColor: "#232323",
-                    transition: "background-color 0.2s ease",
-                    touchAction: "manipulation",
-                    position: "sticky",
-                    top: 0,
-                    zIndex: 1,
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.backgroundColor = "#303030"
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.backgroundColor = "#232323"
-                  }}
-                  onTouchStart={(e) => {
-                    e.stopPropagation()
-                    e.currentTarget.style.backgroundColor = "#303030"
-                  }}
-                  onTouchEnd={(e) => {
-                    e.stopPropagation()
-                    e.preventDefault()
-                    e.currentTarget.style.backgroundColor = "#232323"
-                    toggleErrorGroup(errorType)
-                  }}
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    toggleErrorGroup(errorType)
+                    borderBottom:
+                      groupIndex < groupedErrorElements.length - 1
+                        ? "1px solid #444"
+                        : "none",
                   }}
                 >
                   <div
                     style={{
                       display: "flex",
                       alignItems: "center",
-                      gap: 8,
-                      color: "#ff6b6b",
+                      justifyContent: "space-between",
+                      padding: "12px 16px",
+                      cursor: "pointer",
+                      backgroundColor: "#232323",
+                      transition: "background-color 0.2s ease",
+                      touchAction: "manipulation",
+                      position: "sticky",
+                      top: 0,
+                      zIndex: 1,
+                    }}
+                    onMouseEnter={(e) => {
+                      e.currentTarget.style.backgroundColor = "#303030"
+                    }}
+                    onMouseLeave={(e) => {
+                      e.currentTarget.style.backgroundColor = "#232323"
+                    }}
+                    onTouchStart={(e) => {
+                      e.stopPropagation()
+                      e.currentTarget.style.backgroundColor = "#303030"
+                    }}
+                    onTouchEnd={(e) => {
+                      e.stopPropagation()
+                      e.preventDefault()
+                      e.currentTarget.style.backgroundColor = "#232323"
+                      toggleErrorGroup(errorType)
+                    }}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      toggleErrorGroup(errorType)
                     }}
                   >
                     <div
                       style={{
-                        color: "#888",
-                        fontSize: "16px",
-                        transform: isGroupCollapsed
-                          ? "rotate(90deg)"
-                          : "rotate(0deg)",
-                        transition: "transform 0.2s ease",
-                        flexShrink: 0,
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 8,
+                        color: headerColor,
                       }}
                     >
-                      ›
-                    </div>
-                    <div
-                      style={{
-                        fontWeight: "bold",
-                        fontSize: isSmallScreen ? "12px" : "13px",
-                      }}
-                    >
-                      {errorType}
-                    </div>
-                  </div>
-                  <div
-                    style={{
-                      fontSize: isSmallScreen ? "12px" : "13px",
-                      color: "#aaa",
-                      whiteSpace: "nowrap",
-                      marginLeft: 12,
-                    }}
-                  >
-                    {errors.length}
-                  </div>
-                </div>
-                {!isGroupCollapsed &&
-                  errors.map(({ error, index, errorId }) => {
-                    const isExpanded = expandedErrorIds.has(errorId)
-                    const errorMessage = error.message ?? "No error message"
-
-                    return (
                       <div
-                        key={errorId}
                         style={{
-                          borderTop: "1px solid #3a3a3a",
+                          color: "#888",
+                          fontSize: "16px",
+                          transform: isGroupCollapsed
+                            ? "rotate(90deg)"
+                            : "rotate(0deg)",
+                          transition: "transform 0.2s ease",
+                          flexShrink: 0,
                         }}
                       >
+                        ›
+                      </div>
+                      <div
+                        style={{
+                          fontWeight: "bold",
+                          fontSize: isSmallScreen ? "12px" : "13px",
+                        }}
+                      >
+                        {errorType}
+                      </div>
+                    </div>
+                    <div
+                      style={{
+                        fontSize: isSmallScreen ? "12px" : "13px",
+                        color: "#aaa",
+                        whiteSpace: "nowrap",
+                        marginLeft: 12,
+                      }}
+                    >
+                      {errors.length}
+                    </div>
+                  </div>
+                  {!isGroupCollapsed &&
+                    errors.map(({ error, index, errorId }) => {
+                      const isExpanded = expandedErrorIds.has(errorId)
+                      const errorMessage =
+                        error.message ??
+                        (severity === "warning"
+                          ? "No warning message"
+                          : "No error message")
+
+                      return (
                         <div
+                          key={errorId}
                           style={{
-                            display: "flex",
-                            alignItems: "center",
-                            gap: 12,
-                            padding: "12px 16px 12px 24px",
-                            cursor: "pointer",
-                            backgroundColor: "#2a2a2a",
-                            transition: "background-color 0.2s ease",
-                            touchAction: "manipulation",
-                          }}
-                          onMouseEnter={(e) => {
-                            e.currentTarget.style.backgroundColor = "#333"
-                            setHoveredErrorId(errorId)
-                          }}
-                          onMouseLeave={(e) => {
-                            e.currentTarget.style.backgroundColor = "#2a2a2a"
-                            if (!isSelectedError(errorId)) {
-                              setHoveredErrorId(null)
-                            }
-                          }}
-                          onTouchStart={(e) => {
-                            e.stopPropagation()
-                            e.currentTarget.style.backgroundColor = "#333"
-                            setHoveredErrorId(errorId)
-                          }}
-                          onTouchEnd={(e) => {
-                            e.stopPropagation()
-                            e.preventDefault()
-                            e.currentTarget.style.backgroundColor = "#2a2a2a"
-                            handleErrorSelect(errorId)
-                          }}
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            handleErrorSelect(errorId)
+                            borderTop: "1px solid #3a3a3a",
                           }}
                         >
                           <div
                             style={{
-                              flex: 1,
-                              fontSize: isSmallScreen ? "12px" : "13px",
-                              color: "#ddd",
-                              lineHeight: 1.4,
-                              overflow: "hidden",
-                              textOverflow: "ellipsis",
-                              whiteSpace: "nowrap",
-                              userSelect: "text",
-                            }}
-                          >
-                            {errorMessage}
-                          </div>
-                          <button
-                            type="button"
-                            aria-label={
-                              isExpanded
-                                ? "Collapse error details"
-                                : "Expand error details"
-                            }
-                            style={{
-                              color: "#888",
-                              fontSize: "16px",
-                              transform: isExpanded
-                                ? "rotate(0deg)"
-                                : "rotate(90deg)",
-                              transition: "transform 0.2s ease",
-                              flexShrink: 0,
-                              background: "none",
-                              border: "none",
-                              padding: 0,
-                              cursor: "pointer",
-                            }}
-                            onMouseDown={(event) => event.stopPropagation()}
-                            onClick={(event) => {
-                              event.stopPropagation()
-                              toggleExpandedError(errorId)
-                            }}
-                            onTouchEnd={(event) => {
-                              event.stopPropagation()
-                              event.preventDefault()
-                              toggleExpandedError(errorId)
-                            }}
-                          >
-                            ›
-                          </button>
-                        </div>
-                        {isExpanded && (
-                          <div
-                            data-error-id={index}
-                            style={{
-                              display: "block",
+                              display: "flex",
+                              alignItems: "center",
+                              gap: 12,
                               padding: "12px 16px 12px 24px",
-                              backgroundColor: "#1a1a1a",
-                              borderTop: "1px solid #444",
-                              position: "relative",
+                              cursor: "pointer",
+                              backgroundColor: "#2a2a2a",
+                              transition: "background-color 0.2s ease",
+                              touchAction: "manipulation",
+                            }}
+                            onMouseEnter={(e) => {
+                              e.currentTarget.style.backgroundColor = "#333"
+                              setHoveredErrorId(errorId)
+                            }}
+                            onMouseLeave={(e) => {
+                              e.currentTarget.style.backgroundColor = "#2a2a2a"
+                              if (!isSelectedError(errorId)) {
+                                setHoveredErrorId(null)
+                              }
+                            }}
+                            onTouchStart={(e) => {
+                              e.stopPropagation()
+                              e.currentTarget.style.backgroundColor = "#333"
+                              setHoveredErrorId(errorId)
+                            }}
+                            onTouchEnd={(e) => {
+                              e.stopPropagation()
+                              e.preventDefault()
+                              e.currentTarget.style.backgroundColor = "#2a2a2a"
+                              handleErrorSelect(errorId)
+                            }}
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              handleErrorSelect(errorId)
                             }}
                           >
                             <div
                               style={{
-                                fontSize: isSmallScreen ? "11px" : "12px",
-                                color: "#ccc",
-                                lineHeight: 1.5,
-                                wordWrap: "break-word",
-                                overflowWrap: "break-word",
-                                hyphens: "auto",
+                                flex: 1,
+                                fontSize: isSmallScreen ? "12px" : "13px",
+                                color: "#ddd",
+                                lineHeight: 1.4,
+                                overflow: "hidden",
+                                textOverflow: "ellipsis",
+                                whiteSpace: "nowrap",
                                 userSelect: "text",
-                                paddingRight: 30,
                               }}
-                              onMouseDown={(event) => event.stopPropagation()}
-                              onClick={(event) => event.stopPropagation()}
                             >
                               {errorMessage}
                             </div>
-                            <CopyErrorButton
-                              errorId={errorId}
-                              errorMessage={errorMessage}
-                              copiedErrorId={copiedErrorId}
-                              onCopy={(message, id) => {
-                                copyToClipboard(message)
-                                setCopiedErrorId(id)
-                                setTimeout(() => setCopiedErrorId(null), 2000)
+                            <button
+                              type="button"
+                              aria-label={
+                                isExpanded
+                                  ? "Collapse error details"
+                                  : "Expand error details"
+                              }
+                              style={{
+                                color: "#888",
+                                fontSize: "16px",
+                                transform: isExpanded
+                                  ? "rotate(0deg)"
+                                  : "rotate(90deg)",
+                                transition: "transform 0.2s ease",
+                                flexShrink: 0,
+                                background: "none",
+                                border: "none",
+                                padding: 0,
+                                cursor: "pointer",
                               }}
-                            />
+                              onMouseDown={(event) => event.stopPropagation()}
+                              onClick={(event) => {
+                                event.stopPropagation()
+                                toggleExpandedError(errorId)
+                              }}
+                              onTouchEnd={(event) => {
+                                event.stopPropagation()
+                                event.preventDefault()
+                                toggleExpandedError(errorId)
+                              }}
+                            >
+                              ›
+                            </button>
                           </div>
-                        )}
-                      </div>
-                    )
-                  })}
-              </div>
-            )
-          })}
+                          {isExpanded && (
+                            <div
+                              data-error-id={index}
+                              style={{
+                                display: "block",
+                                padding: "12px 16px 12px 24px",
+                                backgroundColor: "#1a1a1a",
+                                borderTop: "1px solid #444",
+                                position: "relative",
+                              }}
+                            >
+                              <div
+                                style={{
+                                  fontSize: isSmallScreen ? "11px" : "12px",
+                                  color: "#ccc",
+                                  lineHeight: 1.5,
+                                  wordWrap: "break-word",
+                                  overflowWrap: "break-word",
+                                  hyphens: "auto",
+                                  userSelect: "text",
+                                  paddingRight: 30,
+                                }}
+                                onMouseDown={(event) => event.stopPropagation()}
+                                onClick={(event) => event.stopPropagation()}
+                              >
+                                {errorMessage}
+                              </div>
+                              <CopyErrorButton
+                                errorId={errorId}
+                                errorMessage={errorMessage}
+                                copiedErrorId={copiedErrorId}
+                                onCopy={(message, id) => {
+                                  copyToClipboard(message)
+                                  setCopiedErrorId(id)
+                                  setTimeout(() => setCopiedErrorId(null), 2000)
+                                }}
+                              />
+                            </div>
+                          )}
+                        </div>
+                      )
+                    })}
+                </div>
+              )
+            },
+          )}
         </div>
       )}
     </div>

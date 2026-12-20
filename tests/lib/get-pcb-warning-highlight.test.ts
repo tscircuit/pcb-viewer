@@ -1,9 +1,12 @@
 import { describe, expect, test } from "bun:test"
 import type {
+  PcbComponent,
   PcbConnectorNotInAccessibleOrientationWarning,
   PcbManualEditConflictWarning,
+  SourcePartNotFoundWarning,
 } from "circuit-json"
 import {
+  findPcbWarningComponent,
   getPcbWarningHighlightLabel,
   isHighlightablePcbWarning,
 } from "../../src/lib/util/get-pcb-warning-highlight"
@@ -40,6 +43,66 @@ describe("PCB warning highlights", () => {
 
     expect(isHighlightablePcbWarning(warning)).toBe(true)
     expect(getPcbWarningHighlightLabel(warning)).toBe("Manual Edit Conflict")
+  })
+
+  test("highlights source_part_not_found_warning and resolves its pcb_component via source_component_id", () => {
+    const rateLimitWarning: SourcePartNotFoundWarning = {
+      type: "source_part_not_found_warning",
+      warning_type: "source_part_not_found_warning",
+      source_part_not_found_warning_id: "source_part_not_found_warning_0",
+      source_component_id: "source_component_usb_c",
+      message:
+        'Failed to fetch circuit JSON for <connector#0 name=".J1" /> (standard="usb_c"): EasyEDA API rate limit exceeded while searching for "C456012" (HTTP 403).',
+    }
+
+    const explicitPartNotFoundWarning: SourcePartNotFoundWarning = {
+      type: "source_part_not_found_warning",
+      warning_type: "source_part_not_found_warning",
+      source_part_not_found_warning_id: "source_part_not_found_warning_1",
+      source_component_id: "source_component_ic",
+      supplier_part_number: "C999999",
+      message: "Could not find part C999999 in EasyEDA",
+    }
+
+    const genericPartWarning: SourcePartNotFoundWarning = {
+      type: "source_part_not_found_warning",
+      warning_type: "source_part_not_found_warning",
+      source_part_not_found_warning_id: "source_part_not_found_warning_2",
+      message: "Requested part could not be resolved",
+    }
+
+    expect(isHighlightablePcbWarning(rateLimitWarning)).toBe(true)
+    expect(getPcbWarningHighlightLabel(rateLimitWarning)).toBe(
+      "Part fetch failed (C456012)",
+    )
+    expect(getPcbWarningHighlightLabel(explicitPartNotFoundWarning)).toBe(
+      "Part not found (C999999)",
+    )
+    expect(getPcbWarningHighlightLabel(genericPartWarning)).toBe(
+      "Part not found",
+    )
+
+    const pcbComponent: PcbComponent = {
+      type: "pcb_component",
+      pcb_component_id: "pcb_component_usb_c",
+      source_component_id: "source_component_usb_c",
+      center: { x: 0, y: -4 },
+      width: 8.94,
+      height: 7.3,
+      layer: "top",
+      rotation: 0,
+      obstructs_within_bounds: true,
+    }
+
+    const resolved = findPcbWarningComponent(rateLimitWarning, {
+      pcbComponentById: new Map([
+        [pcbComponent.pcb_component_id, pcbComponent],
+      ]),
+      pcbComponentBySourceId: new Map([
+        [pcbComponent.source_component_id, pcbComponent],
+      ]),
+    })
+    expect(resolved).toBe(pcbComponent)
   })
 
   test("the viewer fixture generates warnings from real connector placement", async () => {

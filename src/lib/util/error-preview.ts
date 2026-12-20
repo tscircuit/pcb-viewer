@@ -15,6 +15,7 @@ export interface ErrorPreviewElementIndexes {
   portsById: Map<string, any>
   viasById: Map<string, any>
   componentsById: Map<string, any>
+  componentsBySourceId: Map<string, any>
   boardsById: Map<string, any>
 }
 
@@ -25,6 +26,7 @@ export const buildErrorPreviewElementIndexes = (
   const portsById = new Map<string, any>()
   const viasById = new Map<string, any>()
   const componentsById = new Map<string, any>()
+  const componentsBySourceId = new Map<string, any>()
   const boardsById = new Map<string, any>()
 
   for (const element of elements) {
@@ -36,6 +38,9 @@ export const buildErrorPreviewElementIndexes = (
       viasById.set(element.pcb_via_id, element)
     } else if (element.type === "pcb_component" && element.pcb_component_id) {
       componentsById.set(element.pcb_component_id, element)
+      if (element.source_component_id) {
+        componentsBySourceId.set(element.source_component_id, element)
+      }
     } else if (element.type === "pcb_board" && element.pcb_board_id) {
       boardsById.set(element.pcb_board_id, element)
     }
@@ -46,6 +51,7 @@ export const buildErrorPreviewElementIndexes = (
     portsById,
     viasById,
     componentsById,
+    componentsBySourceId,
     boardsById,
   }
 }
@@ -137,6 +143,7 @@ const getErrorFocusCenter = ({
   portsById,
   viasById,
   componentsById,
+  componentsBySourceId,
 }: {
   error: any
 } & ErrorPreviewElementIndexes): Point | null => {
@@ -187,6 +194,10 @@ const getErrorFocusCenter = ({
 
   if (error.pcb_component_id) {
     return componentsById.get(error.pcb_component_id)?.center ?? null
+  }
+
+  if (error.source_component_id) {
+    return componentsBySourceId?.get(error.source_component_id)?.center ?? null
   }
 
   return null
@@ -366,6 +377,15 @@ export const getErrorPreviewBounds = ({
     )
   }
 
+  if (error.source_component_id) {
+    bounds = mergeBounds(
+      bounds,
+      createBoundsFromComponent(
+        indexes.componentsBySourceId?.get(error.source_component_id),
+      ),
+    )
+  }
+
   if (error.pcb_component_ids && !focusCenter) {
     for (const pcbComponentId of error.pcb_component_ids) {
       bounds = mergeBounds(
@@ -403,7 +423,10 @@ export const createTransformForBounds = ({
   )
 }
 
-export const getRelatedIdsForError = (error: any): string[] => {
+export const getRelatedIdsForError = (
+  error: any,
+  indexes?: Pick<ErrorPreviewElementIndexes, "componentsBySourceId">,
+): string[] => {
   const relatedIds = new Set<string>()
 
   if (error.pcb_trace_id) {
@@ -420,6 +443,15 @@ export const getRelatedIdsForError = (error: any): string[] => {
 
   if (error.pcb_component_id) {
     relatedIds.add(error.pcb_component_id)
+  }
+
+  if (error.source_component_id) {
+    const pcbComponent = indexes?.componentsBySourceId?.get(
+      error.source_component_id,
+    )
+    if (pcbComponent?.pcb_component_id) {
+      relatedIds.add(pcbComponent.pcb_component_id)
+    }
   }
 
   for (const pcbComponentId of error.pcb_component_ids ?? []) {
