@@ -63,13 +63,20 @@ export function createPrimitiveSpatialIndex(
     primitiveIndexByPrimitive.set(primitive, primitiveIndex)
     if (
       primitive.pcb_drawing_type === "line" &&
-      primitive._element?.type === "pcb_trace"
+      primitive._element?.type === "pcb_trace" &&
+      Number.isFinite(primitive.width)
     ) {
       maxTraceWidth = Math.max(maxTraceWidth, primitive.width)
     }
 
     const bounds = getPrimitiveBoundingBox(primitive)
-    if (!bounds) {
+    if (
+      !bounds ||
+      !Number.isFinite(bounds.minX) ||
+      !Number.isFinite(bounds.maxX) ||
+      !Number.isFinite(bounds.minY) ||
+      !Number.isFinite(bounds.maxY)
+    ) {
       globalPrimitives.push(primitive)
       continue
     }
@@ -80,7 +87,7 @@ export function createPrimitiveSpatialIndex(
     const maxCellY = Math.floor(bounds.maxY / cellSize)
     const cellCount = (maxCellX - minCellX + 1) * (maxCellY - minCellY + 1)
 
-    if (cellCount > MAX_CELLS_PER_PRIMITIVE) {
+    if (!Number.isFinite(cellCount) || cellCount > MAX_CELLS_PER_PRIMITIVE) {
       globalPrimitives.push(primitive)
       continue
     }
@@ -114,6 +121,13 @@ export function getPrimitivesNearPoint({
   realToScreenScale: number
   spatialIndex: PrimitiveSpatialIndex
 }): Primitive[] {
+  if (
+    !Number.isFinite(point.x) ||
+    !Number.isFinite(point.y) ||
+    !Number.isFinite(realToScreenScale)
+  ) {
+    return spatialIndex.primitives
+  }
   const scale = Math.max(Math.abs(realToScreenScale), Number.EPSILON)
   const queryRadius = Math.max(spatialIndex.maxTraceWidth * 25, 2) / scale
   const minCellX = Math.floor((point.x - queryRadius) / spatialIndex.cellSize)
@@ -122,7 +136,8 @@ export function getPrimitivesNearPoint({
   const maxCellY = Math.floor((point.y + queryRadius) / spatialIndex.cellSize)
   const queryCellCount = (maxCellX - minCellX + 1) * (maxCellY - minCellY + 1)
 
-  if (queryCellCount > MAX_QUERY_CELLS) return spatialIndex.primitives
+  if (!Number.isFinite(queryCellCount) || queryCellCount > MAX_QUERY_CELLS)
+    return spatialIndex.primitives
 
   const nearbyPrimitives = new Set<Primitive>(spatialIndex.globalPrimitives)
   for (let cellX = minCellX; cellX <= maxCellX; cellX++) {

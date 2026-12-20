@@ -59,12 +59,17 @@ export const getPcbComponentFocus = (
     height: localBounds.maxY - localBounds.minY,
     rotation: outlineRotation,
   }
-  const bounds = boxes.length
+  const worldBoxes = polygons
+    .map((polygon) => polygon.box)
+    .filter((box) =>
+      [box.xmin, box.xmax, box.ymin, box.ymax].every(Number.isFinite),
+    )
+  const bounds = worldBoxes.length
     ? {
-        minX: Math.min(...polygons.map((polygon) => polygon.box.xmin)),
-        maxX: Math.max(...polygons.map((polygon) => polygon.box.xmax)),
-        minY: Math.min(...polygons.map((polygon) => polygon.box.ymin)),
-        maxY: Math.max(...polygons.map((polygon) => polygon.box.ymax)),
+        minX: Math.min(...worldBoxes.map((box) => box.xmin)),
+        maxX: Math.max(...worldBoxes.map((box) => box.xmax)),
+        minY: Math.min(...worldBoxes.map((box) => box.ymin)),
+        maxY: Math.max(...worldBoxes.map((box) => box.ymax)),
       }
     : fallbackBounds
   return {

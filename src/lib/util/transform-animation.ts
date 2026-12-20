@@ -40,7 +40,10 @@ export const animateTransform = ({
 
   const tick = (timestamp: number): void => {
     const elapsed = timestamp - startTime
-    const rawProgress = Math.min(1, elapsed / durationMs)
+    const rawProgress =
+      !Number.isFinite(durationMs) || durationMs <= 0
+        ? 1
+        : Math.min(1, Math.max(0, elapsed / durationMs))
     const easedProgress = easeOutCubic(rawProgress)
 
     onUpdate(interpolateTransform(startTransform, endTransform, easedProgress))

@@ -79,12 +79,13 @@ export function getTraceOverlayInfo({
     ? traceOverlayElementIndex.sourceTraceById.get(sourceTraceId)
     : undefined
   const traceLength = primitiveElement.trace_length
-  const hasTraceLength = typeof traceLength === "number"
+  const hasTraceLength =
+    typeof traceLength === "number" && Number.isFinite(traceLength)
   const maxLength = trace?.max_length
+  const hasMaxLength =
+    typeof maxLength === "number" && Number.isFinite(maxLength)
   const text = hasTraceLength
-    ? `${traceLength.toFixed(3)}${
-        typeof maxLength === "number" ? ` / ${maxLength}` : ""
-      } mm`
+    ? `${traceLength.toFixed(3)}${hasMaxLength ? ` / ${maxLength}` : ""} mm`
     : ""
   const name =
     getAssociatedTraceName({
@@ -95,7 +96,7 @@ export function getTraceOverlayInfo({
   if (!text && !name) return null
 
   const isOverLength = Boolean(
-    hasTraceLength && typeof maxLength === "number" && traceLength > maxLength,
+    hasTraceLength && hasMaxLength && traceLength > maxLength,
   )
 
   return {
