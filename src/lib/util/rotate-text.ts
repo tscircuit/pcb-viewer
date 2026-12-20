@@ -1,5 +1,5 @@
-import { compose, translate, rotate, applyToPoint } from "transformation-matrix"
-import { Line } from "../types"
+import { applyToPoint, compose, rotate, translate } from "transformation-matrix"
+import type { Line } from "../types"
 
 export function rotateText(rotateTextParams: {
   lines: Line[]
@@ -7,7 +7,7 @@ export function rotateText(rotateTextParams: {
   ccwRotation: number
 }) {
   const { lines, anchorPoint, ccwRotation } = rotateTextParams
-  if (!ccwRotation) return lines
+  if (!Number.isFinite(ccwRotation) || ccwRotation === 0) return lines
   const rad = (ccwRotation * Math.PI) / 180
   const rotationMatrix = rotate(rad)
 
@@ -17,12 +17,15 @@ export function rotateText(rotateTextParams: {
     rotationMatrix,
     translate(-anchorPoint.x, -anchorPoint.y),
   )
-  applyToPoint(transform, anchorPoint)
-  return lines.map((line) => ({
-    ...line,
-    x1: applyToPoint(transform, { x: line.x1, y: line.y1 }).x,
-    y1: applyToPoint(transform, { x: line.x1, y: line.y1 }).y,
-    x2: applyToPoint(transform, { x: line.x2, y: line.y2 }).x,
-    y2: applyToPoint(transform, { x: line.x2, y: line.y2 }).y,
-  }))
+  return lines.map((line) => {
+    const p1 = applyToPoint(transform, { x: line.x1, y: line.y1 })
+    const p2 = applyToPoint(transform, { x: line.x2, y: line.y2 })
+    return {
+      ...line,
+      x1: p1.x,
+      y1: p1.y,
+      x2: p2.x,
+      y2: p2.y,
+    }
+  })
 }

@@ -18,16 +18,21 @@ export function getPhaseSkewAtPoint({
   point: Point
   layer: string
 }): number | null {
+  if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) {
+    return null
+  }
   let nearestDistance = Infinity
   let nearestDifference: number | null = null
   for (const segment of trace.segments) {
     if (segment.layer !== layer) continue
     const { start, end } = segment
     const length = distance(start, end)
+    if (!Number.isFinite(length)) continue
     const closest =
       length === 0 ? start : pointToSegmentClosestPoint(point, start, end)
     const closestDistance = distance(point, closest)
-    if (closestDistance >= nearestDistance) continue
+    if (!Number.isFinite(closestDistance) || closestDistance >= nearestDistance)
+      continue
     nearestDistance = closestDistance
     nearestDifference = segment.start_length_difference_mm
     if (length > 0) {
