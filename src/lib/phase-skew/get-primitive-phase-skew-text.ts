@@ -14,13 +14,17 @@ export function getPrimitivePhaseSkewText({
   point?: Point
 }): string | null {
   if (primitive._element.type !== "pcb_trace") return null
-  const trace = phaseSkewTraceIndex?.[primitive._element.pcb_trace_id]
+  const traceId = primitive._element.pcb_trace_id
+  const trace =
+    phaseSkewTraceIndex && Object.hasOwn(phaseSkewTraceIndex, traceId)
+      ? phaseSkewTraceIndex[traceId]
+      : undefined
   if (!trace || !point || !primitive.layer) return null
   const differenceMm = getPhaseSkewAtPoint({
     trace,
     point,
     layer: primitive.layer,
   })
-  if (differenceMm === null) return null
+  if (differenceMm === null || !Number.isFinite(differenceMm)) return null
   return getPhaseSkewText(differenceMm)
 }

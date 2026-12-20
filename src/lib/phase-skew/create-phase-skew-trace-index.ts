@@ -11,7 +11,7 @@ export type PhaseSkewTraceIndex = Record<
 export function createPhaseSkewTraceIndex(
   elements: AnyCircuitElement[],
 ): PhaseSkewTraceIndex {
-  const index: PhaseSkewTraceIndex = {}
+  const index: PhaseSkewTraceIndex = Object.create(null)
   for (const element of elements) {
     if (element.type !== "pcb_differential_pair_phase_skew") continue
     index[element.positive_trace.pcb_trace_id] = element.positive_trace
