@@ -21,7 +21,7 @@ import {
   getErrorPreviewBounds,
   getRelatedIdsForError,
 } from "lib/util/error-preview"
-import { findErrorElementById, getErrorId } from "lib/util/get-error-id"
+import { findErrorElementById } from "lib/util/get-error-id"
 import {
   animateTransform,
   cancelTransformAnimation,
@@ -275,18 +275,11 @@ export const CanvasElementsRenderer = (props: CanvasElementsRendererProps) => {
   const errorRelatedIds = useMemo(() => {
     if (!activeErrorId) return []
 
-    const errorElements = elements.filter((el): el is any =>
-      el.type.includes("error"),
-    )
-
-    const activeError = errorElements.find((el, index) => {
-      return getErrorId(el, index) === activeErrorId
-    })
-
+    const activeError = findErrorElementById(elements, activeErrorId)
     if (!activeError) return []
 
-    return getRelatedIdsForError(activeError)
-  }, [activeErrorId, elements])
+    return getRelatedIdsForError(activeError, elementIndexes)
+  }, [activeErrorId, elementIndexes, elements])
 
   useEffect(() => {
     if (transform) {
