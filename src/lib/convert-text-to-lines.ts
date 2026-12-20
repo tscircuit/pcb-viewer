@@ -6,7 +6,8 @@ export const LETTER_HEIGHT_TO_WIDTH_RATIO = 0.6
 export const LETTER_HEIGHT_TO_SPACE_RATIO = 0.2
 
 const getTextGeometry = (text: Text) => {
-  const target_height = text.size * 0.7 // Apply 70% scaling
+  const target_height =
+    Number.isFinite(text.size) && text.size > 0 ? text.size * 0.7 : 0 // Apply 70% scaling
 
   const target_width_char = target_height * LETTER_HEIGHT_TO_WIDTH_RATIO
   const space_between_chars = target_height * LETTER_HEIGHT_TO_SPACE_RATIO
@@ -72,7 +73,14 @@ export const convertTextToLines = (text: Text): Line[] => {
     width: maxWidth,
   } = getTextGeometry(text)
 
-  if (target_height <= 0 || line_count === 0) return []
+  if (
+    target_height <= 0 ||
+    line_count === 0 ||
+    !Number.isFinite(text.x) ||
+    !Number.isFinite(text.y)
+  ) {
+    return []
+  }
 
   const strokeWidth = target_height / 12
 

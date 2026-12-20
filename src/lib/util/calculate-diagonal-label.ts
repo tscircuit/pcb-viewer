@@ -27,6 +27,27 @@ export function calculateDiagonalLabel(
     flipY,
   } = params
 
+  if (
+    ![
+      dimensionStart.x,
+      dimensionStart.y,
+      dimensionEnd.x,
+      dimensionEnd.y,
+      screenDimensionStart.x,
+      screenDimensionStart.y,
+      screenDimensionEnd.x,
+      screenDimensionEnd.y,
+    ].every(Number.isFinite)
+  ) {
+    return {
+      distance: 0,
+      screenDistance: 0,
+      x: 0,
+      y: 0,
+      show: false,
+    }
+  }
+
   // Calculate dimension distance in world coordinates
   const deltaX = dimensionEnd.x - dimensionStart.x
   const deltaY = dimensionEnd.y - dimensionStart.y

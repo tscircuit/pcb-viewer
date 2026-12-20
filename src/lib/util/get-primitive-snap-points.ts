@@ -11,6 +11,9 @@ const rotatePoint = (
   center: { x: number; y: number },
   rotationDeg: number,
 ) => {
+  if (!Number.isFinite(rotationDeg) || rotationDeg === 0) {
+    return point
+  }
   const radians = (rotationDeg * Math.PI) / 180
   const cos = Math.cos(radians)
   const sin = Math.sin(radians)
@@ -45,7 +48,7 @@ const getNinePointAnchors = (
     bottom_right: { x: center.x + halfWidth, y: center.y + halfHeight },
   }
 
-  if (rotationDeg === 0) {
+  if (!Number.isFinite(rotationDeg) || rotationDeg === 0) {
     return Object.entries(basePoints).map(([anchor, point]) => ({
       anchor: anchor as NinePointAnchor,
       point,
@@ -137,16 +140,18 @@ export const getPrimitiveSnapPoints = (
       ]
     }
     case "polygon": {
-      return primitive.points.map((point, index) => ({
+      return (primitive.points ?? []).map((point, index) => ({
         anchor: `polygon_vertex_${index}`,
         point,
       }))
     }
     case "polygon_with_arcs": {
-      return primitive.brep_shape.outer_ring.vertices.map((vertex, index) => ({
-        anchor: `polygon_with_arcs_vertex_${index}`,
-        point: { x: vertex.x, y: vertex.y },
-      }))
+      return (primitive.brep_shape?.outer_ring?.vertices ?? []).map(
+        (vertex, index) => ({
+          anchor: `polygon_with_arcs_vertex_${index}`,
+          point: { x: vertex.x, y: vertex.y },
+        }),
+      )
     }
     default:
       return []
