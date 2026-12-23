@@ -1,6 +1,5 @@
 import { type Matrix, applyToPoint, identity } from "transformation-matrix"
-import type { AnyCircuitElement } from "circuit-json"
-import { su } from "@tscircuit/circuit-json-util"
+import type { AnyCircuitElement, PcbPort } from "circuit-json"
 import { useGlobalStore } from "../global-store"
 import { zIndexMap } from "lib/util/z-index-map"
 import type { ConnectivityMap } from "circuit-json-to-connectivity-map"
@@ -14,11 +13,97 @@ interface Props {
 }
 
 type Point = { x: number; y: number }
-type RatsNestLine = {
+export type RatsNestLine = {
   key: string
   startPoint: Point
   endPoint: Point
   isInNet: boolean
+}
+
+export function computeRatsNestLines(
+  soup: AnyCircuitElement[],
+  netMap: Record<string, string[]>,
+  idToNetMap: Record<string, string>,
+): RatsNestLine[] {
+  const pcbPorts: PcbPort[] = []
+  const sourcePortsInNet = new Set<string>()
+  const positionByTypeAndId = new Map<string, Point>()
+
+  for (const element of soup) {
+    if (element.type === "pcb_port") {
+      pcbPorts.push(element)
+    } else if (
+      element.type === "source_trace" &&
+      element.connected_source_net_ids.length > 0
+    ) {
+      for (const sourcePortId of element.connected_source_port_ids) {
+        sourcePortsInNet.add(sourcePortId)
+      }
+    }
+
+    if (
+      "x" in element &&
+      "y" in element &&
+      typeof element.x === "number" &&
+      typeof element.y === "number"
+    ) {
+      const id = (element as Record<string, unknown>)[`${element.type}_id`]
+      if (typeof id === "string") {
+        const key = `${element.type}:${id}`
+        if (!positionByTypeAndId.has(key)) {
+          positionByTypeAndId.set(key, { x: element.x, y: element.y })
+        }
+      }
+    }
+  }
+
+  const netPointsByNetId = new Map<string, Point[]>()
+  const getNetPoints = (netId: string): Point[] => {
+    let points = netPointsByNetId.get(netId)
+    if (points) return points
+    points = []
+    const connectedIds = netMap[netId] || []
+    for (const id of connectedIds) {
+      const type = id.replace(/_\d+$/, "")
+      const pos = positionByTypeAndId.get(`${type}:${id}`)
+      if (pos) points.push(pos)
+    }
+    netPointsByNetId.set(netId, points)
+    return points
+  }
+
+  const lines: RatsNestLine[] = []
+  for (let index = 0; index < pcbPorts.length; index++) {
+    const port = pcbPorts[index]
+    const netId = idToNetMap[port.pcb_port_id]
+    if (!netId) continue
+
+    const startPoint = { x: port.x, y: port.y }
+    const netPoints = getNetPoints(netId)
+    let nearestPoint: Point | null = null
+    let minDistSq = Infinity
+
+    for (const pos of netPoints) {
+      const dx = startPoint.x - pos.x
+      const dy = startPoint.y - pos.y
+      const distSq = dx * dx + dy * dy
+      if (distSq < minDistSq && distSq > 0) {
+        minDistSq = distSq
+        nearestPoint = pos
+      }
+    }
+
+    if (!nearestPoint) continue
+
+    lines.push({
+      key: `${port.pcb_port_id}-${index}`,
+      startPoint,
+      endPoint: nearestPoint,
+      isInNet: sourcePortsInNet.has(port.source_port_id),
+    })
+  }
+
+  return lines
 }
 
 export const RatsNestOverlay = ({
@@ -32,74 +117,7 @@ export const RatsNestOverlay = ({
 
   const ratsNestLines = useMemo(() => {
     if (!soup || !isShowingRatsNest) return []
-
-    const getElementPosition = (id: string): Point | null => {
-      // @ts-ignore
-      const element = su(soup)[id.replace(/_\d+$/, "")].get(id)
-      if (element && "x" in element && "y" in element) {
-        return { x: element.x, y: element.y }
-      }
-      return null
-    }
-
-    const findNearestPointInNet = (
-      sourcePoint: Point,
-      netId: string,
-    ): Point | null => {
-      const connectedIds = netMap[netId] || []
-      let nearestPoint: Point | null = null
-      let minDistance = Infinity
-
-      connectedIds.forEach((id) => {
-        const pos = getElementPosition(id)
-        if (pos) {
-          const distance = Math.sqrt(
-            (sourcePoint.x - pos.x) ** 2 + (sourcePoint.y - pos.y) ** 2,
-          )
-          if (distance < minDistance && distance > 0) {
-            minDistance = distance
-            nearestPoint = pos
-          }
-        }
-      })
-
-      return nearestPoint
-    }
-
-    const pcbPorts = su(soup).pcb_port.list()
-    const sourceTraces = su(soup).source_trace.list()
-    const lines: RatsNestLine[] = []
-
-    pcbPorts.forEach((port, index) => {
-      const netId = idToNetMap[port.pcb_port_id]
-
-      let isInNet = false
-
-      for (const trace of sourceTraces) {
-        const sourceTrace = trace.connected_source_port_ids.includes(
-          port.source_port_id,
-        )
-        if (sourceTrace && trace.connected_source_net_ids.length > 0) {
-          isInNet = true
-        }
-      }
-
-      if (!netId) return
-
-      const startPoint = { x: port.x, y: port.y }
-      const nearestPoint = findNearestPointInNet(startPoint, netId)
-
-      if (!nearestPoint) return
-
-      lines.push({
-        key: `${port.pcb_port_id}-${index}`,
-        startPoint,
-        endPoint: nearestPoint,
-        isInNet,
-      })
-    })
-
-    return lines
+    return computeRatsNestLines(soup, netMap, idToNetMap)
   }, [soup, netMap, idToNetMap, isShowingRatsNest])
 
   if (!soup || !isShowingRatsNest) return children
