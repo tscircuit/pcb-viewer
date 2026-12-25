@@ -35,7 +35,7 @@ export const markMouseDownClaimedByPlacement = (event: Event) => {
 export const isMouseDownClaimedByPlacement = (event: Event) =>
   placementClaimedMouseDownEvents.has(event)
 
-export const getComponentHitBounds = (
+const getComponentHitBounds = (
   pcb_component: PcbComponent,
   soup: AnyCircuitElement[],
 ): ComponentHitBounds | null => {
@@ -114,7 +114,7 @@ export const getComponentHitBounds = (
   return { minX, maxX, minY, maxY }
 }
 
-export const findPcbComponentAtPoint = ({
+const findPcbComponentAtPoint = ({
   soup,
   rwPoint,
   transform,
