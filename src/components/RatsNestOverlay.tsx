@@ -13,14 +13,14 @@ interface Props {
 }
 
 type Point = { x: number; y: number }
-export type RatsNestLine = {
+type RatsNestLine = {
   key: string
   startPoint: Point
   endPoint: Point
   isInNet: boolean
 }
 
-export function computeRatsNestLines(
+function computeRatsNestLines(
   soup: AnyCircuitElement[],
   netMap: Record<string, string[]>,
   idToNetMap: Record<string, string>,
