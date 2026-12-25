@@ -1,9 +1,13 @@
-import type { AnyCircuitElement, PcbComponent } from "circuit-json"
+import type { AnyCircuitElement, PcbComponent, PcbGroup } from "circuit-json"
 import { useGlobalStore } from "../global-store"
-import { useEffect, useRef, useState } from "react"
+import { useRef, useState } from "react"
 import type { Matrix } from "transformation-matrix"
 import { applyToPoint, identity, inverse } from "transformation-matrix"
-import type { ManualEditEvent } from "@tscircuit/props"
+import {
+  type PcbViewerEditEvent,
+  getMovablePcbGroupForComponent,
+  getPcbGroupBounds,
+} from "../lib/apply-edit-events"
 
 interface Props {
   transform?: Matrix
@@ -11,8 +15,8 @@ interface Props {
   soup: AnyCircuitElement[]
   disabled?: boolean
   cancelPanDrag: () => void
-  onCreateEditEvent: (event: ManualEditEvent) => void
-  onModifyEditEvent: (event: Partial<ManualEditEvent>) => void
+  onCreateEditEvent: (event: PcbViewerEditEvent) => void
+  onModifyEditEvent: (event: Partial<PcbViewerEditEvent>) => void
 }
 
 const isInsideOf = (
@@ -42,21 +46,27 @@ export const EditPlacementOverlay = ({
 }: Props) => {
   if (!transform) transform = identity()
   const containerRef = useRef<HTMLDivElement | null>(null)
-  const [activePcbComponentId, setActivePcbComponent] = useState<null | string>(
-    null,
-  )
+  const [activeTarget, setActiveTarget] = useState<
+    { kind: "component"; id: string } | { kind: "group"; id: string } | null
+  >(null)
   const [dragState, setDragState] = useState<{
     dragStart: { x: number; y: number }
     originalCenter: { x: number; y: number }
     dragEnd: { x: number; y: number }
     edit_event_id: string
   } | null>(null)
-  const isPcbComponentActive = activePcbComponentId !== null
-  const in_edit_mode = useGlobalStore((s) => s.in_edit_mode)
   const in_move_footprint_mode = useGlobalStore((s) => s.in_move_footprint_mode)
   const setIsMovingComponent = useGlobalStore((s) => s.setIsMovingComponent)
 
   const disabled = disabledProp || !in_move_footprint_mode
+
+  const activePcbGroup =
+    activeTarget?.kind === "group"
+      ? soup.find(
+          (e): e is PcbGroup =>
+            e.type === "pcb_group" && e.pcb_group_id === activeTarget.id,
+        )
+      : null
 
   return (
     <div
@@ -73,49 +83,73 @@ export const EditPlacementOverlay = ({
         if (Number.isNaN(x) || Number.isNaN(y)) return
         const rwMousePoint = applyToPoint(inverse(transform!), { x, y })
 
-        let foundActiveComponent = false
-        for (const e of soup) {
+        let foundActiveTarget = false
+        for (const elm of soup) {
           if (
-            e.type === "pcb_component" &&
-            isInsideOf(e, rwMousePoint, 10 / transform.a)
+            elm.type === "pcb_component" &&
+            isInsideOf(elm, rwMousePoint, 10 / transform.a)
           ) {
             cancelPanDrag()
-            setActivePcbComponent(e.pcb_component_id)
-            foundActiveComponent = true
+            foundActiveTarget = true
             const edit_event_id = Math.random().toString()
-            setDragState({
-              dragStart: rwMousePoint,
-              originalCenter: e.center,
-              dragEnd: rwMousePoint,
-              edit_event_id,
-            })
+            const movableGroup = getMovablePcbGroupForComponent(elm, soup)
 
-            onCreateEditEvent({
-              edit_event_id,
-              edit_event_type: "edit_pcb_component_location",
-              pcb_edit_event_type: "edit_component_location",
-              pcb_component_id: e.pcb_component_id,
-              original_center: e.center,
-              new_center: e.center,
-              in_progress: true,
-              created_at: Date.now(),
-            })
+            if (movableGroup) {
+              const groupBounds = getPcbGroupBounds(movableGroup, soup)
+              const originalCenter = movableGroup.center ?? groupBounds.center
+              setActiveTarget({ kind: "group", id: movableGroup.pcb_group_id })
+              setDragState({
+                dragStart: rwMousePoint,
+                originalCenter,
+                dragEnd: rwMousePoint,
+                edit_event_id,
+              })
+
+              onCreateEditEvent({
+                edit_event_id,
+                edit_event_type: "edit_pcb_group_location",
+                pcb_group_id: movableGroup.pcb_group_id,
+                original_center: originalCenter,
+                new_center: originalCenter,
+                in_progress: true,
+                created_at: Date.now(),
+              })
+            } else {
+              setActiveTarget({ kind: "component", id: elm.pcb_component_id })
+              setDragState({
+                dragStart: rwMousePoint,
+                originalCenter: elm.center,
+                dragEnd: rwMousePoint,
+                edit_event_id,
+              })
+
+              onCreateEditEvent({
+                edit_event_id,
+                edit_event_type: "edit_pcb_component_location",
+                pcb_edit_event_type: "edit_component_location",
+                pcb_component_id: elm.pcb_component_id,
+                original_center: elm.center,
+                new_center: elm.center,
+                in_progress: true,
+                created_at: Date.now(),
+              })
+            }
 
             setIsMovingComponent(true)
             break
           }
         }
-        if (!foundActiveComponent) {
-          setActivePcbComponent(null)
+        if (!foundActiveTarget) {
+          setActiveTarget(null)
         }
 
-        if (foundActiveComponent) {
+        if (foundActiveTarget) {
           e.preventDefault()
           return false
         }
       }}
       onMouseMove={(e) => {
-        if (!activePcbComponentId || !dragState) return
+        if (!activeTarget || !dragState) return
         const rect = e.currentTarget.getBoundingClientRect()
         const x = e.clientX - rect.left
         const y = e.clientY - rect.top
@@ -139,9 +173,9 @@ export const EditPlacementOverlay = ({
           },
         })
       }}
-      onMouseUp={(e) => {
-        if (!activePcbComponentId) return
-        setActivePcbComponent(null)
+      onMouseUp={() => {
+        if (!activeTarget) return
+        setActiveTarget(null)
         setIsMovingComponent(false)
         if (dragState) {
           onModifyEditEvent({
@@ -153,6 +187,27 @@ export const EditPlacementOverlay = ({
       }}
     >
       {children}
+      {!disabled &&
+        activePcbGroup &&
+        (() => {
+          const bounds = getPcbGroupBounds(activePcbGroup, soup)
+          const projectedCenter = applyToPoint(transform, bounds.center)
+          return (
+            <div
+              key={activePcbGroup.pcb_group_id}
+              style={{
+                position: "absolute",
+                pointerEvents: "none",
+                left: projectedCenter.x,
+                top: projectedCenter.y,
+                width: bounds.width * Math.abs(transform.a) + 20,
+                height: bounds.height * Math.abs(transform.a) + 20,
+                transform: "translate(-50%, -50%)",
+                background: "rgba(255, 0, 0, 0.2)",
+              }}
+            />
+          )
+        })()}
       {!disabled &&
         soup
           .filter((e): e is PcbComponent => e.type === "pcb_component")
@@ -173,8 +228,8 @@ export const EditPlacementOverlay = ({
                   height: e.height * transform.a + 20,
                   transform: "translate(-50%, -50%)",
                   background:
-                    isPcbComponentActive &&
-                    activePcbComponentId === e.pcb_component_id
+                    activeTarget?.kind === "component" &&
+                    activeTarget.id === e.pcb_component_id
                       ? "rgba(255, 0, 0, 0.2)"
                       : "",
                 }}
