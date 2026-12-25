@@ -24,17 +24,17 @@ interface Props {
   cancelPanDrag?: () => void
 }
 
-export const DEFAULT_SNAP_THRESHOLD_PX = 16
+const DEFAULT_SNAP_THRESHOLD_PX = 16
 const EMPTY_PRIMITIVES: Primitive[] = []
 const DEFAULT_TRANSFORM = identity()
 
-export interface ScreenSnapCandidate {
+interface ScreenSnapCandidate {
   id: string
   point: { x: number; y: number }
   screenPoint: { x: number; y: number }
 }
 
-export const findBestSnapPoint = ({
+const findBestSnapPoint = ({
   rwPoint,
   screenSnappingPoints,
   transform,
