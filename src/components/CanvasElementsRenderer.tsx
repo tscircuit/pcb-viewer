@@ -73,6 +73,7 @@ export interface CanvasElementsRendererProps {
   onContextMenuOpenChange?: (open: boolean) => void
   onRenderComplete?: () => void
   cancelPanDrag: () => void
+  onPlacementDragActiveChange?: (active: boolean) => void
   onCreateEditEvent: (event: ManualEditEvent) => void
   onModifyEditEvent: (event: Partial<ManualEditEvent>) => void
 }
@@ -434,6 +435,7 @@ export const CanvasElementsRenderer = (props: CanvasElementsRendererProps) => {
         transform={transform}
         soup={elements}
         cancelPanDrag={props.cancelPanDrag}
+        onPlacementDragActiveChange={props.onPlacementDragActiveChange}
         onCreateEditEvent={props.onCreateEditEvent}
         onModifyEditEvent={props.onModifyEditEvent}
       >
