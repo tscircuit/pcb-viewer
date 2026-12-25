@@ -44,7 +44,7 @@ export interface StickyDimension {
 
 let nextStickyDimensionSeq = 1
 
-export const pinStickyDimension = (
+const pinStickyDimension = (
   dimensions: StickyDimension[],
   start: { x: number; y: number },
   end: { x: number; y: number },
@@ -62,12 +62,12 @@ export const pinStickyDimension = (
   ]
 }
 
-export const removeStickyDimension = (
+const removeStickyDimension = (
   dimensions: StickyDimension[],
   id: string,
 ): StickyDimension[] => dimensions.filter((dimension) => dimension.id !== id)
 
-export const StickyDimensionArrow = ({
+const StickyDimensionArrow = ({
   dimension,
   transform,
   containerWidth,
