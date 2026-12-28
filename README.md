@@ -72,12 +72,12 @@ The PCBViewer component accepts these props:
 - `children`: Circuit components to render
 - `circuitJson`: Circuit JSON elements array (alternative to children)
 - `height`: Height of viewer in pixels (default: 600)
-- `allowEditing`: Enable/disable editing capabilities (default: true)
+- `allowEditing`: Enable/disable manual component movement (default: true). When enabled, toggle **View → Move Components** to drag footprints on the board.
 - `editEvents`: Array of edit events to apply
 - `onEditEventsChanged`: Callback when edit events change
 - `onBoundsSelected`: Callback when the Bounds tool completes a rectangle selection. Receives `{ minX, minY, maxX, maxY }`.
 - `onViewSchematicComponent`: Optional callback for the pad context menu action `↗︎ U1 on Schematic`. Receives `{ source_component_id, pcb_component_id, refdes }`. Omit it when the host schematic tab is disabled.
-- `initialState`: Initial state for the viewer
+- `initialState`: Initial state for the viewer (pass `{ in_move_footprint_mode: true }` to start with component movement enabled)
 
 ### Features
 

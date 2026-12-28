@@ -119,3 +119,28 @@ test("copper pour opacity preserves defaults and is independent of layer visibil
   store.getState().setCopperPourOpacity(2)
   expect(store.getState().copper_pour_opacity).toBe(1)
 })
+
+test("setEditMode toggles footprint movement mode and resets active drag state", () => {
+  const store = createStore()
+  expect(store.getState().in_move_footprint_mode).toBe(false)
+  expect(store.getState().in_edit_mode).toBe(false)
+
+  store.getState().setEditMode("move_footprint")
+  expect(store.getState().in_move_footprint_mode).toBe(true)
+  expect(store.getState().in_edit_mode).toBe(true)
+  expect(store.getState().is_moving_component).toBe(false)
+
+  store.getState().setIsMovingComponent(true)
+  expect(store.getState().is_moving_component).toBe(true)
+
+  store.getState().setEditMode("off")
+  expect(store.getState().in_move_footprint_mode).toBe(false)
+  expect(store.getState().in_edit_mode).toBe(false)
+  expect(store.getState().is_moving_component).toBe(false)
+})
+
+test("initialState with in_move_footprint_mode also enables in_edit_mode", () => {
+  const store = createStore({ in_move_footprint_mode: true })
+  expect(store.getState().in_move_footprint_mode).toBe(true)
+  expect(store.getState().in_edit_mode).toBe(true)
+})
