@@ -39,6 +39,7 @@ interface Props {
   onXRayNetsChange?: (netIds: string[]) => void
   onContextMenuOpenChange?: (open: boolean) => void
   onSearchComponent?: (pcbComponentId: string) => void
+  allowEditing?: boolean
   children?: React.ReactNode
   elements?: AnyCircuitElement[]
 }
@@ -153,26 +154,19 @@ const RadioMenuItem = ({ label, checked, onClick }: RadioMenuItemProps) => {
   )
 }
 
-export const ToolbarOverlay = ({
-  children,
-  elements,
-  onSearchComponent,
-  onContextMenuOpenChange,
-  getNetAtPoint,
-  getComponentAtPoint,
-  onViewSchematicComponent,
-  xRayNetIds = [],
-  onXRayNetsChange,
-}: Props) => {
-  const isSmallScreen = useIsSmallScreen()
+type ToolbarViewMenuProps = {
+  allowEditing?: boolean
+  onEnableMoveComponents?: () => void
+}
 
+export const ToolbarViewMenu = ({
+  allowEditing = true,
+  onEnableMoveComponents,
+}: ToolbarViewMenuProps) => {
   const {
-    isMouseOverContainer,
-    setIsMouseOverContainer,
-    selectedLayer,
-    selectLayer,
+    inMoveFootprintMode,
+    setEditMode,
     viewSettings,
-    setIsShowingRatsNest,
     setIsShowingMultipleTracesLength,
     setIsShowingDifferentialPairPhaseSkew,
     setIsShowingAutorouting,
@@ -187,15 +181,10 @@ export const ToolbarOverlay = ({
     setIsShowingFabricationNotes,
     setIsShowingPcbNotes,
     setPcbGroupViewMode,
-    setHoveredErrorId,
-    setFocusedErrorId,
   } = useGlobalStore((s) => ({
-    isMouseOverContainer: s.is_mouse_over_container,
-    setIsMouseOverContainer: s.setIsMouseOverContainer,
-    selectedLayer: s.selected_layer,
-    selectLayer: s.selectLayer,
+    inMoveFootprintMode: s.in_move_footprint_mode,
+    setEditMode: s.setEditMode,
     viewSettings: {
-      is_showing_rats_nest: s.is_showing_rats_nest,
       is_showing_multiple_traces_length: s.is_showing_multiple_traces_length,
       is_showing_differential_pair_phase_skew:
         s.is_showing_differential_pair_phase_skew,
@@ -212,7 +201,6 @@ export const ToolbarOverlay = ({
       is_showing_pcb_notes: s.is_showing_pcb_notes,
       pcb_group_view_mode: s.pcb_group_view_mode,
     },
-    setIsShowingRatsNest: s.setIsShowingRatsNest,
     setIsShowingMultipleTracesLength: s.setIsShowingMultipleTracesLength,
     setIsShowingDifferentialPairPhaseSkew:
       s.setIsShowingDifferentialPairPhaseSkew,
@@ -228,6 +216,178 @@ export const ToolbarOverlay = ({
     setIsShowingFabricationNotes: s.setIsShowingFabricationNotes,
     setIsShowingPcbNotes: s.setIsShowingPcbNotes,
     setPcbGroupViewMode: s.setPcbGroupViewMode,
+  }))
+
+  return (
+    <div style={{ marginTop: 4, minWidth: 120 }}>
+      {allowEditing && (
+        <CheckboxMenuItem
+          label="Move Components"
+          checked={inMoveFootprintMode}
+          onClick={() => {
+            const nextMode = inMoveFootprintMode ? "off" : "move_footprint"
+            if (nextMode === "move_footprint") {
+              onEnableMoveComponents?.()
+            }
+            setEditMode(nextMode)
+          }}
+        />
+      )}
+      <CheckboxMenuItem
+        label="Show All Trace Lengths"
+        checked={viewSettings.is_showing_multiple_traces_length}
+        onClick={() => {
+          setIsShowingMultipleTracesLength(
+            !viewSettings.is_showing_multiple_traces_length,
+          )
+        }}
+      />
+      <CheckboxMenuItem
+        label="Show Differential Pair Phase Skew"
+        checked={viewSettings.is_showing_differential_pair_phase_skew}
+        onClick={() => {
+          setIsShowingDifferentialPairPhaseSkew(
+            !viewSettings.is_showing_differential_pair_phase_skew,
+          )
+        }}
+      />
+      <CheckboxMenuItem
+        label="Show Autorouting Animation"
+        checked={viewSettings.is_showing_autorouting}
+        onClick={() => {
+          setIsShowingAutorouting(!viewSettings.is_showing_autorouting)
+        }}
+      />
+      <CheckboxMenuItem
+        label="Show DRC Errors"
+        checked={viewSettings.is_showing_drc_errors}
+        onClick={() => {
+          setIsShowingDrcErrors(!viewSettings.is_showing_drc_errors)
+        }}
+      />
+      <CheckboxMenuItem
+        label="Show DRC Warnings"
+        checked={viewSettings.is_showing_drc_warnings}
+        onClick={() => {
+          setIsShowingDrcWarnings(!viewSettings.is_showing_drc_warnings)
+        }}
+      />
+      <CheckboxMenuItem
+        label="Show Copper Pours"
+        checked={viewSettings.is_showing_copper_pours}
+        onClick={() => {
+          setIsShowingCopperPours(!viewSettings.is_showing_copper_pours)
+        }}
+      />
+      <CheckboxMenuItem
+        label="Show Courtyards"
+        checked={viewSettings.is_showing_courtyards}
+        onClick={() => {
+          setIsShowingCourtyards(!viewSettings.is_showing_courtyards)
+        }}
+      />
+      <CheckboxMenuItem
+        label="Show Solder Mask"
+        checked={viewSettings.is_showing_solder_mask}
+        onClick={() => {
+          setIsShowingSolderMask(!viewSettings.is_showing_solder_mask)
+        }}
+      />
+      <CheckboxMenuItem
+        label="Show Silkscreen"
+        checked={viewSettings.is_showing_silkscreen}
+        onClick={() => {
+          setIsShowingSilkscreen(!viewSettings.is_showing_silkscreen)
+        }}
+      />
+      <CheckboxMenuItem
+        label="Show Fabrication Notes"
+        checked={viewSettings.is_showing_fabrication_notes}
+        onClick={() => {
+          setIsShowingFabricationNotes(
+            !viewSettings.is_showing_fabrication_notes,
+          )
+        }}
+      />
+      <CheckboxMenuItem
+        label="Show PCB Notes"
+        checked={viewSettings.is_showing_pcb_notes}
+        onClick={() => {
+          setIsShowingPcbNotes(!viewSettings.is_showing_pcb_notes)
+        }}
+      />
+      <CheckboxMenuItem
+        label="Show Group Anchor Offsets"
+        checked={viewSettings.is_showing_group_anchor_offsets}
+        onClick={() => {
+          setIsShowingGroupAnchorOffsets(
+            !viewSettings.is_showing_group_anchor_offsets,
+          )
+        }}
+      />
+      <CheckboxMenuItem
+        label="Show PCB Groups"
+        checked={viewSettings.is_showing_pcb_groups}
+        onClick={() => {
+          setIsShowingPcbGroups(!viewSettings.is_showing_pcb_groups)
+        }}
+      />
+      {viewSettings.is_showing_pcb_groups && (
+        <div style={{ marginLeft: 16 }}>
+          <RadioMenuItem
+            label="Show All Groups"
+            checked={viewSettings.pcb_group_view_mode === "all"}
+            onClick={() => {
+              setPcbGroupViewMode("all")
+            }}
+          />
+          <RadioMenuItem
+            label="Show Named Groups"
+            checked={viewSettings.pcb_group_view_mode === "named_only"}
+            onClick={() => {
+              setPcbGroupViewMode("named_only")
+            }}
+          />
+        </div>
+      )}
+    </div>
+  )
+}
+
+export const ToolbarOverlay = ({
+  children,
+  elements,
+  allowEditing = true,
+  onSearchComponent,
+  onContextMenuOpenChange,
+  getNetAtPoint,
+  getComponentAtPoint,
+  onViewSchematicComponent,
+  xRayNetIds = [],
+  onXRayNetsChange,
+}: Props) => {
+  const isSmallScreen = useIsSmallScreen()
+
+  const {
+    isMouseOverContainer,
+    setIsMouseOverContainer,
+    selectedLayer,
+    selectLayer,
+    inMoveFootprintMode,
+    setEditMode,
+    isShowingRatsNest,
+    setIsShowingRatsNest,
+    setHoveredErrorId,
+    setFocusedErrorId,
+  } = useGlobalStore((s) => ({
+    isMouseOverContainer: s.is_mouse_over_container,
+    setIsMouseOverContainer: s.setIsMouseOverContainer,
+    selectedLayer: s.selected_layer,
+    selectLayer: s.selectLayer,
+    inMoveFootprintMode: s.in_move_footprint_mode,
+    setEditMode: s.setEditMode,
+    isShowingRatsNest: s.is_showing_rats_nest,
+    setIsShowingRatsNest: s.setIsShowingRatsNest,
     setHoveredErrorId: s.setHoveredErrorId,
     setFocusedErrorId: s.setFocusedErrorId,
   }))
@@ -399,21 +559,42 @@ export const ToolbarOverlay = ({
     setErrorsOpen(false)
   }, [])
 
+  useEffect(() => {
+    if (!allowEditing && inMoveFootprintMode) {
+      setEditMode("off")
+    }
+  }, [allowEditing, inMoveFootprintMode, setEditMode])
+
+  const disarmMeasurementTools = useCallback(() => {
+    setMeasureToolArmed(false)
+    setBoundsToolArmed(false)
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new Event("disarm-dimension-tool"))
+      window.dispatchEvent(new Event("disarm-bounds-tool"))
+    }
+  }, [])
+
   const handleRatsNestToggle = useCallback(() => {
-    setIsShowingRatsNest(!viewSettings.is_showing_rats_nest)
-  }, [viewSettings.is_showing_rats_nest, setIsShowingRatsNest])
+    setIsShowingRatsNest(!isShowingRatsNest)
+  }, [isShowingRatsNest, setIsShowingRatsNest])
 
   const handleMeasureToolClick = useCallback(() => {
+    if (inMoveFootprintMode) {
+      setEditMode("off")
+    }
     setMeasureToolArmed(true)
     setBoundsToolArmed(false)
     window.dispatchEvent(new Event("arm-dimension-tool"))
-  }, [])
+  }, [inMoveFootprintMode, setEditMode])
 
   const handleBoundsToolClick = useCallback(() => {
+    if (inMoveFootprintMode) {
+      setEditMode("off")
+    }
     setBoundsToolArmed(true)
     setMeasureToolArmed(false)
     window.dispatchEvent(new Event("arm-bounds-tool"))
-  }, [])
+  }, [inMoveFootprintMode, setEditMode])
 
   const handleViewMenuToggle = useCallback(() => {
     const newViewMenuOpen = !isViewMenuOpen
@@ -629,7 +810,7 @@ export const ToolbarOverlay = ({
           onClick={handleRatsNestToggle}
         >
           <div>
-            {viewSettings.is_showing_rats_nest ? "✖ " : ""}
+            {isShowingRatsNest ? "✖ " : ""}
             Rats Nest
           </div>
         </ToolbarButton>
@@ -676,133 +857,10 @@ export const ToolbarOverlay = ({
               </span>
             </div>
             {isViewMenuOpen && (
-              <div style={{ marginTop: 4, minWidth: 120 }}>
-                <CheckboxMenuItem
-                  label="Show All Trace Lengths"
-                  checked={viewSettings.is_showing_multiple_traces_length}
-                  onClick={() => {
-                    setIsShowingMultipleTracesLength(
-                      !viewSettings.is_showing_multiple_traces_length,
-                    )
-                  }}
-                />
-                <CheckboxMenuItem
-                  label="Show Differential Pair Phase Skew"
-                  checked={viewSettings.is_showing_differential_pair_phase_skew}
-                  onClick={() => {
-                    setIsShowingDifferentialPairPhaseSkew(
-                      !viewSettings.is_showing_differential_pair_phase_skew,
-                    )
-                  }}
-                />
-                <CheckboxMenuItem
-                  label="Show Autorouting Animation"
-                  checked={viewSettings.is_showing_autorouting}
-                  onClick={() => {
-                    setIsShowingAutorouting(
-                      !viewSettings.is_showing_autorouting,
-                    )
-                  }}
-                />
-                <CheckboxMenuItem
-                  label="Show DRC Errors"
-                  checked={viewSettings.is_showing_drc_errors}
-                  onClick={() => {
-                    setIsShowingDrcErrors(!viewSettings.is_showing_drc_errors)
-                  }}
-                />
-                <CheckboxMenuItem
-                  label="Show DRC Warnings"
-                  checked={viewSettings.is_showing_drc_warnings}
-                  onClick={() => {
-                    setIsShowingDrcWarnings(
-                      !viewSettings.is_showing_drc_warnings,
-                    )
-                  }}
-                />
-                <CheckboxMenuItem
-                  label="Show Copper Pours"
-                  checked={viewSettings.is_showing_copper_pours}
-                  onClick={() => {
-                    setIsShowingCopperPours(
-                      !viewSettings.is_showing_copper_pours,
-                    )
-                  }}
-                />
-                <CheckboxMenuItem
-                  label="Show Courtyards"
-                  checked={viewSettings.is_showing_courtyards}
-                  onClick={() => {
-                    setIsShowingCourtyards(!viewSettings.is_showing_courtyards)
-                  }}
-                />
-                <CheckboxMenuItem
-                  label="Show Solder Mask"
-                  checked={viewSettings.is_showing_solder_mask}
-                  onClick={() => {
-                    setIsShowingSolderMask(!viewSettings.is_showing_solder_mask)
-                  }}
-                />
-                <CheckboxMenuItem
-                  label="Show Silkscreen"
-                  checked={viewSettings.is_showing_silkscreen}
-                  onClick={() => {
-                    setIsShowingSilkscreen(!viewSettings.is_showing_silkscreen)
-                  }}
-                />
-                <CheckboxMenuItem
-                  label="Show Fabrication Notes"
-                  checked={viewSettings.is_showing_fabrication_notes}
-                  onClick={() => {
-                    setIsShowingFabricationNotes(
-                      !viewSettings.is_showing_fabrication_notes,
-                    )
-                  }}
-                />
-                <CheckboxMenuItem
-                  label="Show PCB Notes"
-                  checked={viewSettings.is_showing_pcb_notes}
-                  onClick={() => {
-                    setIsShowingPcbNotes(!viewSettings.is_showing_pcb_notes)
-                  }}
-                />
-                <CheckboxMenuItem
-                  label="Show Group Anchor Offsets"
-                  checked={viewSettings.is_showing_group_anchor_offsets}
-                  onClick={() => {
-                    setIsShowingGroupAnchorOffsets(
-                      !viewSettings.is_showing_group_anchor_offsets,
-                    )
-                  }}
-                />
-                <CheckboxMenuItem
-                  label="Show PCB Groups"
-                  checked={viewSettings.is_showing_pcb_groups}
-                  onClick={() => {
-                    setIsShowingPcbGroups(!viewSettings.is_showing_pcb_groups)
-                  }}
-                />
-                {viewSettings.is_showing_pcb_groups && (
-                  <div style={{ marginLeft: 16 }}>
-                    <RadioMenuItem
-                      label="Show All Groups"
-                      checked={viewSettings.pcb_group_view_mode === "all"}
-                      onClick={() => {
-                        setPcbGroupViewMode("all")
-                      }}
-                    />
-                    <RadioMenuItem
-                      label="Show Named Groups"
-                      checked={
-                        viewSettings.pcb_group_view_mode === "named_only"
-                      }
-                      onClick={() => {
-                        setPcbGroupViewMode("named_only")
-                      }}
-                    />
-                  </div>
-                )}
-              </div>
+              <ToolbarViewMenu
+                allowEditing={allowEditing}
+                onEnableMoveComponents={disarmMeasurementTools}
+              />
             )}
           </div>
         </ToolbarButton>

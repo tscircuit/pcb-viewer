@@ -58,6 +58,13 @@ export const EditPlacementOverlay = ({
 
   const disabled = disabledProp || !in_move_footprint_mode
 
+  useEffect(() => {
+    if (!disabled) return
+    setActivePcbComponent(null)
+    setDragState(null)
+    setIsMovingComponent(false)
+  }, [disabled, setIsMovingComponent])
+
   return (
     <div
       ref={containerRef}

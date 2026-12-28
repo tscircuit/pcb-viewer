@@ -111,7 +111,7 @@ export const createStore = (
 
         pcb_viewer_id: `pcb_viewer_${Math.random().toString().slice(2, 10)}`,
 
-        in_edit_mode: false,
+        in_edit_mode: Boolean(initialState.in_move_footprint_mode),
         in_move_footprint_mode: false,
 
         is_moving_component: false,
