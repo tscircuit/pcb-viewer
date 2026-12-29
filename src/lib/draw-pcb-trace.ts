@@ -1,3 +1,4 @@
+import { su } from "@tscircuit/circuit-json-util"
 import type { AnyCircuitElement, PcbRenderLayer, PcbTrace } from "circuit-json"
 import {
   CircuitToCanvasDrawer,
@@ -28,37 +29,25 @@ export const filterTraceByLayers = (
   trace: PcbTrace,
   targetLayers: Set<string>,
 ): PcbTrace | null => {
-  const filteredRoute = trace.route.filter((segment) => {
-    if (
-      segment.route_type === "wire" &&
-      "layer" in segment &&
-      targetLayers.has(segment.layer)
-    ) {
-      return true
-    }
-
-    if (segment.route_type === "via") {
+  // Select whole traces, never route points. Removing another layer's wires or
+  // through_pad transitions makes separate runs adjacent and invents copper.
+  // circuit-to-canvas already splits the original route and filters by layer.
+  const touchesLayer = trace.route.some((point) => {
+    if (point.route_type === "wire") return targetLayers.has(point.layer)
+    if (point.route_type === "via") {
       return (
-        targetLayers.has(segment.from_layer) ||
-        targetLayers.has(segment.to_layer)
+        targetLayers.has(point.from_layer) || targetLayers.has(point.to_layer)
       )
     }
-
+    if (point.route_type === "through_pad") {
+      return (
+        targetLayers.has(point.start_layer) || targetLayers.has(point.end_layer)
+      )
+    }
     return false
   })
 
-  const wireCount = filteredRoute.filter(
-    (segment) => segment.route_type === "wire",
-  ).length
-
-  const hasVia = filteredRoute.some((segment) => segment.route_type === "via")
-
-  if (wireCount < 2 && !hasVia) return null
-
-  return {
-    ...trace,
-    route: filteredRoute,
-  }
+  return touchesLayer ? trace : null
 }
 
 export const showTraceSegmentsInsideHiddenCopperPours = (
@@ -114,6 +103,7 @@ export function drawPcbTraceElementsForLayer({
   realToCanvasMat,
   primitives,
   showCopperPours,
+  showDifferentialPairPhaseSkew = false,
 }: {
   canvas: HTMLCanvasElement
   elements: AnyCircuitElement[]
@@ -121,6 +111,7 @@ export function drawPcbTraceElementsForLayer({
   realToCanvasMat: Matrix
   primitives?: Primitive[]
   showCopperPours: boolean
+  showDifferentialPairPhaseSkew?: boolean
 }) {
   const targetLayers = new Set(normalizeCopperRenderLayers(layers))
 
@@ -153,22 +144,52 @@ export function drawPcbTraceElementsForLayer({
     showCopperPours,
   )
 
-  if (nonHighlightedElements.length > 0) {
-    const drawer = new CircuitToCanvasDrawer(canvas)
-    drawer.realToCanvasMat = realToCanvasMat
-    drawer.drawElements(nonHighlightedElements, {
-      layers,
-      clipContextElements,
-    })
+  let phaseSkewElements: AnyCircuitElement[] = []
+  if (showDifferentialPairPhaseSkew) {
+    phaseSkewElements = su(elements).pcb_differential_pair_phase_skew.list()
   }
+  const pass = {
+    canvas,
+    realToCanvasMat,
+    phaseSkewElements,
+    layers,
+    clipContextElements,
+    showDifferentialPairPhaseSkew,
+  }
+  drawTracePass({ ...pass, traces: nonHighlightedElements })
+  drawTracePass({
+    ...pass,
+    traces: highlightedElements,
+    colorOverrides: HOVER_COLOR_MAP,
+  })
+}
 
-  if (highlightedElements.length > 0) {
-    const highlightDrawer = new CircuitToCanvasDrawer(canvas)
-    highlightDrawer.configure({ colorOverrides: HOVER_COLOR_MAP })
-    highlightDrawer.realToCanvasMat = realToCanvasMat
-    highlightDrawer.drawElements(highlightedElements, {
-      layers,
-      clipContextElements,
-    })
-  }
+function drawTracePass({
+  canvas,
+  realToCanvasMat,
+  traces,
+  phaseSkewElements,
+  colorOverrides,
+  layers,
+  clipContextElements,
+  showDifferentialPairPhaseSkew,
+}: {
+  canvas: HTMLCanvasElement
+  realToCanvasMat: Matrix
+  traces: PcbTrace[]
+  phaseSkewElements: AnyCircuitElement[]
+  colorOverrides?: PcbColorMap
+  layers: PcbRenderLayer[]
+  clipContextElements: AnyCircuitElement[]
+  showDifferentialPairPhaseSkew: boolean
+}) {
+  if (traces.length === 0) return
+  const drawer = new CircuitToCanvasDrawer(canvas)
+  if (colorOverrides) drawer.configure({ colorOverrides })
+  drawer.realToCanvasMat = realToCanvasMat
+  drawer.drawElements([...traces, ...phaseSkewElements], {
+    layers,
+    clipContextElements,
+    showDifferentialPairPhaseSkew,
+  })
 }
