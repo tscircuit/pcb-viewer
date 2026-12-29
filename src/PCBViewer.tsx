@@ -1,13 +1,27 @@
-import { getPcbViewportBounds } from "lib/get-pcb-viewport-bounds"
 import type { ManualEditEvent } from "@tscircuit/props"
 import type { AnyCircuitElement, SourceTrace } from "circuit-json"
 import type { GraphicsObject } from "graphics-debug"
 import { applyEditEvents } from "lib/apply-edit-events"
 import { calculateBoardSizeKey } from "lib/calculate-board-size-key"
 import { calculateCircuitJsonKey } from "lib/calculate-circuit-json-key"
-import { ToastContainer } from "lib/toast"
+import { getPcbViewportBounds } from "lib/get-pcb-viewport-bounds"
+import { ToastContainer, useToast } from "lib/toast"
+import {
+  type CompletedComponentMoveEntry,
+  applyUndoToEditState,
+  createCompletedComponentMoveEntry,
+  dispatchUndoKeyDown,
+  shouldFocusViewerOnPointerDown,
+} from "lib/undo-edit-event"
 import { zIndexMap } from "lib/util/z-index-map"
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import {
+  type RefObject,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react"
 import { useMeasure } from "react-use"
 import { type Matrix, compose, scale, translate } from "transformation-matrix"
 import useMouseMatrixTransform from "use-mouse-matrix-transform"
@@ -18,7 +32,7 @@ import {
   type RenderingEngine,
   RenderingEngineContext,
 } from "./components/RenderingEngineContext"
-import type { StateProps } from "./global-store"
+import { type StateProps, useGlobalStore } from "./global-store"
 import { useAnimationFrameTransformState } from "./hooks/useAnimationFrameTransformState"
 import {
   STORAGE_KEYS,
@@ -35,6 +49,73 @@ const defaultTransform = compose(translate(400, 300), scale(40, -40))
 const getPreferredRenderer = (): RenderingEngine => {
   const stored = getStoredString(STORAGE_KEYS.RENDERING_ENGINE, "webgpu")
   return stored === "canvas" || stored === "webgpu" ? stored : "webgpu"
+}
+
+const UndoEditHotkeyHandler = ({
+  allowEditing,
+  viewerContainerRef,
+  onUndo,
+}: {
+  allowEditing: boolean
+  viewerContainerRef: RefObject<HTMLDivElement | null>
+  onUndo: () => boolean
+}) => {
+  const isMovingComponent = useGlobalStore((s) => s.is_moving_component)
+  const toast = useToast()
+  const isViewerSelectedRef = useRef(false)
+  const stateRef = useRef({ allowEditing, isMovingComponent, onUndo, toast })
+  stateRef.current = { allowEditing, isMovingComponent, onUndo, toast }
+
+  useEffect(() => {
+    const updateSelectionFromTarget = (target: EventTarget | null) => {
+      const container = viewerContainerRef.current
+      if (!container || !target) return
+      isViewerSelectedRef.current =
+        target === container ||
+        (target instanceof Node && container.contains(target))
+    }
+
+    const handlePointerDown = (event: MouseEvent) => {
+      updateSelectionFromTarget(event.target)
+    }
+    const handleFocusIn = (event: FocusEvent) => {
+      updateSelectionFromTarget(event.target)
+    }
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      const {
+        allowEditing: currentAllowEditing,
+        isMovingComponent: currentIsMoving,
+        onUndo: triggerUndo,
+        toast: showToast,
+      } = stateRef.current
+
+      dispatchUndoKeyDown({
+        event,
+        allowEditing: currentAllowEditing,
+        isMovingComponent: currentIsMoving,
+        viewerContainer: viewerContainerRef.current,
+        isViewerSelected: isViewerSelectedRef.current,
+        onUndo: triggerUndo,
+        onEmptyUndo: () => {
+          showToast("No edits to undo", {
+            toastId: "pcb-viewer-no-edits-to-undo",
+          })
+        },
+      })
+    }
+
+    window.addEventListener("mousedown", handlePointerDown, true)
+    window.addEventListener("focusin", handleFocusIn, true)
+    window.addEventListener("keydown", handleKeyDown)
+    return () => {
+      window.removeEventListener("mousedown", handlePointerDown, true)
+      window.removeEventListener("focusin", handleFocusIn, true)
+      window.removeEventListener("keydown", handleKeyDown)
+    }
+  }, [viewerContainerRef])
+
+  return null
 }
 
 type Props = {
@@ -129,6 +210,19 @@ export const PCBViewer = ({
     enabled: isInteractionEnabled && !isContextMenuOpen,
     shouldDrag: shouldAllowCanvasInteraction,
   })
+
+  const viewerContainerRef = useRef<HTMLDivElement | null>(null)
+  const setViewerContainerRef = useCallback(
+    (node: HTMLDivElement | null) => {
+      viewerContainerRef.current = node
+      if (typeof transformRef === "function") {
+        ;(transformRef as (el: HTMLDivElement | null) => void)(node)
+      } else if (transformRef && "current" in transformRef) {
+        ;(transformRef as { current: HTMLDivElement | null }).current = node
+      }
+    },
+    [transformRef],
+  )
 
   const { focusComponent, cancelSearchAnimation } = usePcbComponentSearchFocus({
     transform,
@@ -262,19 +356,82 @@ export const PCBViewer = ({
     [elements, refDimensions.width, height, cancelPanDrag, focusComponent],
   )
 
+  const completedMovesRef = useRef<CompletedComponentMoveEntry[]>([])
+  const latestEditStateRef = useRef({
+    pcbElmsPreEdit,
+    editEvents,
+    onEditEventsChanged,
+  })
+  latestEditStateRef.current = {
+    pcbElmsPreEdit,
+    editEvents,
+    onEditEventsChanged,
+  }
+
   const onCreateEditEvent = (event: ManualEditEvent) => {
-    setEditEvents([...editEvents, event])
-    onEditEventsChanged?.([...editEvents, event])
+    const completedEntry = createCompletedComponentMoveEntry({
+      event,
+      circuitJson: pcbElmsPreEdit,
+    })
+    if (completedEntry) {
+      completedMovesRef.current = [...completedMovesRef.current, completedEntry]
+    }
+    const nextEditEvents = [...editEvents, event]
+    setEditEvents(nextEditEvents)
+    onEditEventsChanged?.(nextEditEvents)
   }
   const onModifyEditEvent = (modifiedEvent: Partial<ManualEditEvent>) => {
-    const newEditEvents: ManualEditEvent[] = editEvents.map((e) =>
-      e.edit_event_id === modifiedEvent.edit_event_id
-        ? ({ ...e, ...modifiedEvent } as ManualEditEvent)
-        : e,
-    )
+    let newlyCompletedEvent: ManualEditEvent | undefined
+    const newEditEvents: ManualEditEvent[] = editEvents.map((e) => {
+      if (e.edit_event_id !== modifiedEvent.edit_event_id) return e
+      const updated = { ...e, ...modifiedEvent } as ManualEditEvent
+      if (e.in_progress && !updated.in_progress) {
+        newlyCompletedEvent = updated
+      }
+      return updated
+    })
+    if (newlyCompletedEvent) {
+      const completedEntry = createCompletedComponentMoveEntry({
+        event: newlyCompletedEvent,
+        circuitJson: pcbElmsPreEdit,
+      })
+      if (completedEntry) {
+        completedMovesRef.current = [
+          ...completedMovesRef.current,
+          completedEntry,
+        ]
+      }
+    }
     setEditEvents(newEditEvents)
     onEditEventsChanged?.(newEditEvents)
   }
+
+  const handleUndoEditEvent = useCallback((): boolean => {
+    const {
+      pcbElmsPreEdit: currentPcbElmsPreEdit,
+      editEvents: currentEditEvents,
+      onEditEventsChanged: notifyEditEventsChanged,
+    } = latestEditStateRef.current
+
+    const { didUndo, nextEditEvents, nextCompletedMoves } =
+      applyUndoToEditState({
+        circuitJson: currentPcbElmsPreEdit,
+        editEvents: currentEditEvents,
+        completedMoves: completedMovesRef.current,
+      })
+
+    completedMovesRef.current = nextCompletedMoves
+    if (!didUndo) {
+      if (nextEditEvents !== currentEditEvents) {
+        setEditEvents(nextEditEvents)
+      }
+      return false
+    }
+
+    setEditEvents(nextEditEvents)
+    notifyEditEventsChanged?.(nextEditEvents)
+    return true
+  }, [])
 
   const mergedInitialState = useMemo(
     () => ({
@@ -287,10 +444,25 @@ export const PCBViewer = ({
   return (
     <RenderingEngineContext.Provider value={renderingEngine}>
       <div
-        ref={transformRef as any}
-        style={{ position: "relative" }}
+        ref={setViewerContainerRef}
+        tabIndex={-1}
+        style={{ position: "relative", outline: "none" }}
+        onMouseDownCapture={(event) => {
+          if (
+            isInteractionEnabled &&
+            shouldFocusViewerOnPointerDown(event.target)
+          ) {
+            viewerContainerRef.current?.focus({ preventScroll: true })
+          }
+        }}
         onPointerDownCapture={(event) => {
-          if (!(event.target as Element).closest("[data-toolbar-overlay]"))
+          if (
+            isInteractionEnabled &&
+            shouldFocusViewerOnPointerDown(event.target)
+          ) {
+            viewerContainerRef.current?.focus({ preventScroll: true })
+          }
+          if (!(event.target as Element).closest?.("[data-toolbar-overlay]"))
             cancelSearchAnimation()
         }}
         onWheelCapture={(event) => {
@@ -333,6 +505,11 @@ export const PCBViewer = ({
               elements={elements as SourceTrace[]}
               debugGraphics={debugGraphics}
             />
+            <UndoEditHotkeyHandler
+              allowEditing={allowEditing}
+              viewerContainerRef={viewerContainerRef}
+              onUndo={handleUndoEditEvent}
+            />
             <ToastContainer />
           </ContextProviders>
         </div>
@@ -341,6 +518,7 @@ export const PCBViewer = ({
             onClick={() => {
               setIsInteractionEnabled(true)
               resetTransform()
+              viewerContainerRef.current?.focus({ preventScroll: true })
             }}
             onTouchStart={(e) => {
               const touch = e.touches[0]
