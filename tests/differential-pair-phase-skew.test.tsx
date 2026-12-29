@@ -144,6 +144,31 @@ test("View menu toggles the phase skew overlay and its hover readout", async () 
       "differential-pair-phase-skew-hover",
     )
 
+    // Pan the same trace to the corner, leaving less than the cursor gap.
+    const corner = { x: 792, y: 592 }
+    await page.mouse.down({ button: "middle" })
+    await page.mouse.move(corner.x, corner.y, { steps: 5 })
+    await page.mouse.up({ button: "middle" })
+    await page.mouse.move(corner.x, corner.y)
+    await nextFrame(page)
+    expect(await hoverText.textContent()).toBe("Lagging 2.351 mm")
+    const tooltip = await hoverText.locator("..").boundingBox()
+    expect(tooltip).not.toBeNull()
+    expect(tooltip!.x).toBeGreaterThanOrEqual(0)
+    expect(tooltip!.y).toBeGreaterThanOrEqual(0)
+    expect(tooltip!.x + tooltip!.width).toBeLessThanOrEqual(corner.x)
+    expect(tooltip!.y + tooltip!.height).toBeLessThanOrEqual(corner.y)
+
+    await page.mouse.move(810, corner.y)
+    await nextFrame(page)
+    expect(await hoverText.count()).toBe(0)
+    await page.mouse.move(corner.x, corner.y)
+
+    await page.mouse.down({ button: "middle" })
+    await page.mouse.move(lowerTrace.x, lowerTrace.y, { steps: 5 })
+    await page.mouse.up({ button: "middle" })
+    await nextFrame(page)
+
     await page.mouse.move(emptySpace.x, emptySpace.y)
     await menu.click({ delay: 350 })
     await label.click()
