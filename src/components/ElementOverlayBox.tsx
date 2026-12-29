@@ -13,6 +13,7 @@ import { createPhaseSkewTraceIndex } from "lib/phase-skew/create-phase-skew-trac
 import { getPrimitivePhaseSkewText } from "lib/phase-skew/get-primitive-phase-skew-text"
 import { zIndexMap } from "lib/util/z-index-map"
 import React, { useEffect, useMemo, useState } from "react"
+import { useMeasure } from "react-use"
 import { type Matrix, applyToPoint, inverse } from "transformation-matrix"
 import { useGlobalStore } from "../global-store"
 import type { HighlightedPrimitive } from "./MouseElementTracker"
@@ -93,14 +94,70 @@ const layerColorHightlightMap = {
   bottom: "aqua",
 }
 
+type ContainerSize = { width: number; height: number }
+
+function getTooltipOffset({
+  cursor,
+  size,
+  limit,
+}: {
+  cursor: number
+  size: number
+  limit: number
+}) {
+  const gap = 12
+  if (cursor + gap + size <= limit) return cursor + gap
+  if (cursor - gap >= size) return cursor - gap - size
+  // Neither side fits. Allow the label to span the pointer on this axis.
+  return Math.max(0, Math.min(cursor + gap, limit - size))
+}
+
+function TraceTooltip({
+  mousePos,
+  containerSize,
+  children,
+}: {
+  mousePos: { x: number; y: number }
+  containerSize: ContainerSize
+  children: React.ReactNode
+}) {
+  const [ref, { width, height }] = useMeasure<HTMLDivElement>()
+  return (
+    <div
+      ref={ref}
+      style={{
+        zIndex: zIndexMap.elementOverlay,
+        position: "absolute",
+        width: "max-content",
+        maxWidth: "100%",
+        left: getTooltipOffset({
+          cursor: mousePos.x,
+          size: width,
+          limit: containerSize.width,
+        }),
+        top: getTooltipOffset({
+          cursor: mousePos.y,
+          size: height,
+          limit: containerSize.height,
+        }),
+        pointerEvents: "none",
+      }}
+    >
+      {children}
+    </div>
+  )
+}
+
 export const HighlightedPrimitiveBoxWithText = ({
   primitive,
   mousePos,
+  containerSize,
   traceOverlayElementIndex,
   phaseSkewText,
 }: {
   primitive: HighlightedPrimitive
   mousePos: { x: number; y: number }
+  containerSize: ContainerSize
   traceOverlayElementIndex: TraceOverlayElementIndex
   phaseSkewText: string | null
 }) => {
@@ -158,16 +215,7 @@ export const HighlightedPrimitiveBoxWithText = ({
     if (!overlayInfo) return null
 
     return (
-      <div
-        style={{
-          zIndex: zIndexMap.elementOverlay,
-          position: "absolute",
-          left: mousePos.x + 12,
-          top: mousePos.y + 12,
-          color,
-          pointerEvents: "none",
-        }}
-      >
+      <TraceTooltip mousePos={mousePos} containerSize={containerSize}>
         <div
           style={{
             backgroundColor: "#f2efcc",
@@ -180,7 +228,8 @@ export const HighlightedPrimitiveBoxWithText = ({
             fontSize: "11px",
             lineHeight: 1.2,
             textAlign: "left",
-            whiteSpace: "nowrap",
+            whiteSpace: "normal",
+            overflowWrap: "anywhere",
           }}
         >
           {overlayInfo.text && <div>{overlayInfo.text}</div>}
@@ -199,7 +248,7 @@ export const HighlightedPrimitiveBoxWithText = ({
             </div>
           )}
         </div>
-      </div>
+      </TraceTooltip>
     )
   }
 
@@ -268,12 +317,14 @@ export const HighlightedPrimitiveBoxWithText = ({
 export const ElementOverlayBox = ({
   highlightedPrimitives,
   mousePos,
+  containerSize,
   elements,
   transform,
 }: {
   elements: AnyCircuitElement[]
   highlightedPrimitives: HighlightedPrimitive[]
   mousePos: { x: number; y: number }
+  containerSize: ContainerSize
   transform?: Matrix
 }) => {
   const [
@@ -319,6 +370,7 @@ export const ElementOverlayBox = ({
             key={primitive._pcb_drawing_object_id}
             primitive={primitive}
             mousePos={mousePos}
+            containerSize={containerSize}
             traceOverlayElementIndex={traceOverlayElementIndex}
             phaseSkewText={getPrimitivePhaseSkewText({
               primitive,

@@ -359,6 +359,11 @@ export const MouseElementTracker = ({
           handleInteraction({ screenPoint: { x, y }, transform })
         }
       }}
+      onMouseLeave={() => {
+        if (!mousedPrimitives.length) return
+        setMousedPrimitives([])
+        onMouseHoverOverPrimitives([])
+      }}
       onTouchStart={(e) => {
         if (transform) {
           const touch = e.touches[0]
@@ -373,6 +378,7 @@ export const MouseElementTracker = ({
       <ElementOverlayBox
         elements={elements}
         mousePos={mousePos}
+        containerSize={{ width, height }}
         highlightedPrimitives={highlightedPrimitives}
         transform={transform}
       />
