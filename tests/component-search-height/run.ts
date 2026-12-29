@@ -16,16 +16,19 @@ const server = Bun.serve({
         headers: { "content-type": "text/javascript" },
       })
     }
-    return new Response(`<!doctype html><html><head>
+    return new Response(
+      `<!doctype html><html><head>
       <meta name="viewport" content="width=device-width, initial-scale=1">
       <style>
         .host { display: flex; align-items: flex-start; gap: 8px;
           font: 12px/24px sans-serif; }
         .host button { display: inline-flex; align-items: center; }
       </style></head><body><div id="root"></div>
-      <script type="module" src="/fixture.js"></script></body></html>`, {
-      headers: { "content-type": "text/html" },
-    })
+      <script type="module" src="/fixture.js"></script></body></html>`,
+      {
+        headers: { "content-type": "text/html" },
+      },
+    )
   },
 })
 const browser = await chromium.launch({
@@ -49,10 +52,18 @@ try {
       }, lineHeight)
       const buttonBox = (await search.boundingBox())!
       const referenceBox = (await page.getByTestId("reference").boundingBox())!
-      assert(buttonBox.height >= referenceBox.height - 0.5,
-        `search shrinks at width ${width}, line-height ${lineHeight}: ${buttonBox.height} < ${referenceBox.height}`)
-      console.log(JSON.stringify({ width, lineHeight, search: buttonBox.height,
-        reference: referenceBox.height }))
+      assert(
+        buttonBox.height >= referenceBox.height - 0.5,
+        `search shrinks at width ${width}, line-height ${lineHeight}: ${buttonBox.height} < ${referenceBox.height}`,
+      )
+      console.log(
+        JSON.stringify({
+          width,
+          lineHeight,
+          search: buttonBox.height,
+          reference: referenceBox.height,
+        }),
+      )
     }
     await search.click()
     await page.getByRole("combobox", { name: "Component name" }).waitFor()
